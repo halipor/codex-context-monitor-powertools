@@ -1,0 +1,18 @@
+# Local runtime state, logs, user settings & temp files
+data/
+release/
+backups/
+source/
+
+# Python bytecode
+app/__pycache__/
+__pycache__/
+*.pyc
+*.pyo
+
+# Temporary / OS files
+*.tmp
+*.log
+*-error.txt
+Thumbs.db
+.DS_Store
