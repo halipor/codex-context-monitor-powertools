@@ -781,6 +781,8 @@ def build_quota_snapshot(rate_limits, updated_at_ms, now_ms=None):
             return None
         resets_at = raw.get("resets_at")
         window_minutes = raw.get("window_minutes")
+        if window_minutes is None:
+            window_minutes = raw.get("window_duration_mins")
         expired = isinstance(resets_at, (int, float)) and now_s > resets_at
         effective_remaining = 100.0 if expired else max(0.0, min(100.0, 100.0 - used_f))
         return {

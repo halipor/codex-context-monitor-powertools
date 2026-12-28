@@ -2444,6 +2444,30 @@ function Format-Duration($ms) {
     return ('{0:0}h {1:00}m' -f $h, $m2)
 }
 
+function Format-QuotaWindowLabel($winMins, [bool]$isSecondary) {
+    if ($null -eq $winMins -or [double]$winMins -le 0) {
+        return (L $(if ($isSecondary) { 'QuotaSecondaryFallback' } else { 'QuotaPrimaryFallback' }))
+    }
+    $m = [int][Math]::Round([double]$winMins)
+    if ($m -lt 60) {
+        if ($selectedLanguage -eq 'zh-CN') { return ('{0} 分钟剩余' -f $m) }
+        return ('{0}m remaining' -f $m)
+    }
+    if ($m -lt 1440) {
+        $h = [int][Math]::Round($m / 60.0)
+        if ($selectedLanguage -eq 'zh-CN') { return ('{0} 小时剩余' -f $h) }
+        return ('{0}-hour remaining' -f $h)
+    }
+    if ($m -lt 40320) {
+        $d = [int][Math]::Round($m / 1440.0)
+        if ($selectedLanguage -eq 'zh-CN') { return ('{0} 天剩余' -f $d) }
+        return ('{0}-day remaining' -f $d)
+    }
+    $mo = [Math]::Max(1, [int][Math]::Round($m / 43200.0))
+    if ($selectedLanguage -eq 'zh-CN') { return ('{0} 个月剩余' -f $mo) }
+    return ('{0}-month remaining' -f $mo)
+}
+
 function Format-ResetTime($resetsAt, [bool]$expired, [bool]$isWeekly) {
     if ($expired) { return (L 'QuotaResetDone') }
     if ($null -eq $resetsAt) { return '—' }
@@ -2885,30 +2909,42 @@ function Set-Usage($data) {
         } else {
             $ui.PlanBadge.Visibility = 'Collapsed'
         }
+        $tipLines = @((L 'QuotaTip'))
         if ($null -ne $quota.primary) {
             $ui.QuotaPrimaryPanel.Visibility = 'Visible'
+            $pWin = $quota.primary.window_minutes
+            $pLabel = Format-QuotaWindowLabel $pWin $false
+            $ui.LblQuota5h.Text = $pLabel
             $p5 = [double]$quota.primary.effective_remaining_percent
             $hex5 = Get-QuotaColorHex $p5 $dark
             $ui.ValQuota5hPct.Text = '{0:0}%' -f $p5
             $ui.ValQuota5hPct.Foreground = New-Brush $hex5
             $ui.BarQuota5h.Background = New-Brush $hex5
             $ui.BarQuota5h.Width = [Math]::Max(0.0, [Math]::Min($qBarMaxW, $qBarMaxW * $p5 / 100.0))
-            $ui.ValQuota5hReset.Text = Format-ResetTime $quota.primary.resets_at ([bool]$quota.primary.expired) $false
+            $pIsLong = ($null -ne $pWin -and [double]$pWin -ge 1440.0)
+            $ui.ValQuota5hReset.Text = Format-ResetTime $quota.primary.resets_at ([bool]$quota.primary.expired) $pIsLong
+            $tipLines += ('{0}: {1:0}%' -f $pLabel, $p5)
         } else {
             $ui.QuotaPrimaryPanel.Visibility = 'Collapsed'
         }
         if ($null -ne $quota.secondary) {
             $ui.QuotaSecondaryPanel.Visibility = 'Visible'
+            $sWin = $quota.secondary.window_minutes
+            $sLabel = Format-QuotaWindowLabel $sWin $true
+            $ui.LblQuota7d.Text = $sLabel
             $p7 = [double]$quota.secondary.effective_remaining_percent
             $hex7 = Get-QuotaColorHex $p7 $dark
             $ui.ValQuota7dPct.Text = '{0:0}%' -f $p7
             $ui.ValQuota7dPct.Foreground = New-Brush $hex7
             $ui.BarQuota7d.Background = New-Brush $hex7
             $ui.BarQuota7d.Width = [Math]::Max(0.0, [Math]::Min($qBarMaxW, $qBarMaxW * $p7 / 100.0))
-            $ui.ValQuota7dReset.Text = Format-ResetTime $quota.secondary.resets_at ([bool]$quota.secondary.expired) $true
+            $sIsLong = if ($null -ne $sWin) { [double]$sWin -ge 1440.0 } else { $true }
+            $ui.ValQuota7dReset.Text = Format-ResetTime $quota.secondary.resets_at ([bool]$quota.secondary.expired) $sIsLong
+            $tipLines += ('{0}: {1:0}%' -f $sLabel, $p7)
         } else {
             $ui.QuotaSecondaryPanel.Visibility = 'Collapsed'
         }
+        $ui.QuotaButton.ToolTip = ($tipLines -join "`n")
         if ($null -ne $quota.credits) {
             if ($quota.credits.unlimited) {
                 $ui.ValCredits.Text = L 'CreditsUnlimited'

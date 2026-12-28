@@ -37,7 +37,7 @@ All screenshots below are rendered directly from the application using **synthet
 - **Interactive detail cards**
   - **Context window**: 6-segment stacked breakdown (Messages / System prompt / System tools / Subagents / Skills / Plugins / Remaining space) with expandable sub-items, cache reuse vs. new step input, and optional attached subagent threads.
   - **Session stats**: Turns/steps, actual model, cumulative tokens, API cost estimate, average/peak/latest speed, 14-sample dual Bezier curve (throughput + cache hit) with **hover scrubbing crosshair, frosted floating readout pill, dynamic `Output / TTFT` footer, reveal animation, and live running pulse**.
-  - **Account quota**: 5-hour and 7-day remaining windows, reset countdowns, extra credits, and update timestamp.
+  - **Account quota**: Dynamically derives window labels & reset formatting from `window_minutes` (supports Plus 5h/7d, Pro weekly-only whether in `primary` or `secondary`, custom durations, and auto-hides the pill when no limit exists).
 - **Native-feeling docking & Z-order stability**
   - Win32 `GW_OWNER` binding + `WinEventHook` tracks moving, resizing, maximize/restore, sidebar toggles, and growing composer height.
   - **Automatic Z-order self-healing & minimize guard**: Prevents cross-process owned WPF windows from slipping behind Codex after taskbar minimize/restore; includes a 1.5 s hidden-state watchdog to avoid getting stuck hidden.
