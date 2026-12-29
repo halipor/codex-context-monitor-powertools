@@ -113,12 +113,21 @@ class ActiveChat:
         return self.selection()
 
 
-def read_owner(path):
+def read_owner_info(path):
     try:
         data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        if not isinstance(data, dict):
+            return None
         if time.time()*1000-data.get('heartbeat_ms',0) > 6000:
             return None
-        value = data.get('process_id')
-        return value if type(value) is int and value > 0 else None
+        return data
     except (OSError, ValueError, TypeError):
         return None
+
+
+def read_owner(path):
+    data = read_owner_info(path)
+    if not data:
+        return None
+    value = data.get('process_id')
+    return value if type(value) is int and value > 0 else None

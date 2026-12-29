@@ -1269,19 +1269,19 @@ namespace ContextMeter {
                 }
                 double rg = prevGuard;
                 AutomationElement newGuardEl = rightGuard;
-                bool needGuardRead = (rightGuard == null) || anchorMoved || !isVisNow || (tick % 6 == 0);
+                bool forceGuardScan = (fallbackAdd && (tick % 4 == 0 || anchorMoved || !isVisNow)) || (tick % 10 == 0);
+                bool needGuardRead = forceGuardScan || (rightGuard == null) || anchorMoved || !isVisNow || (tick % 6 == 0);
                 if (needGuardRead) {
                     bool guardOk = false;
-                    if (rightGuard != null) {
+                    if (!forceGuardScan && rightGuard != null) {
                         try {
                             bool gOff = false;
                             try { gOff = rightGuard.Current.IsOffscreen; } catch { gOff = false; }
                             Rect rr = rightGuard.Current.BoundingRectangle;
                             double rMidY = (r.Top + r.Bottom) / 2.0;
                             double rowTol = Math.Max(24.0, r.Height * 0.65);
-                            if (!gOff && !rr.IsEmpty
-                                && Math.Abs(((rr.Top + rr.Bottom) / 2.0) - rMidY) <= rowTol
-                                && rr.Left > r.Right + 2.0 && rr.Left <= mainRect.Right + 5) {
+                            if (!gOff && IsRightOfAnchor(rr, r, mainRect)
+                                && Math.Abs(((rr.Top + rr.Bottom) / 2.0) - rMidY) <= rowTol) {
                                 rg = rr.Left;
                                 guardOk = true;
                             }
@@ -1295,9 +1295,11 @@ namespace ContextMeter {
                         rg = foundLeft;
                         lock (Sync) { cachedRightGuard = newGuardEl; }
                     }
-                    if (fallbackAdd && rg > 0) {
+                    if (fallbackAdd) {
                         double scaleAdj = Math.Max(0.75, Math.Min(1.6, r.Height / 56.0));
-                        if ((rg - r.Right) <= (64.0 * scaleAdj)) {
+                        bool adjacentChipAppeared = (rg > 0 && (rg - r.Right) <= (36.0 * scaleAdj));
+                        bool permAppeared = (tick % 12 == 0) && HasSameRowPermissionButton(anchor, r);
+                        if (adjacentChipAppeared || permAppeared) {
                             lock (Sync) { cachedAnchor = null; cachedRightGuard = null; }
                             anchorLost = true;
                             return false;
@@ -1478,11 +1480,11 @@ namespace ContextMeter {
                     return a.Key.Left.CompareTo(b.Key.Left);
                 });
                 double scale = Math.Max(0.75, Math.Min(1.6, addRect.Height / 56.0));
-                double maxAdjacentGap = 64.0 * scale;
+                double maxAdjacentGap = 36.0 * scale;
                 double curRight = addRect.Right;
                 for (int i = 0; i < items.Count; i++) {
                     Rect cr = items[i].Key;
-                    if (cr.Right <= curRight + 2.0) continue;
+                    if (cr.Left < curRight - 10.0 || cr.Right <= curRight + 4.0) continue;
                     double gap = cr.Left - curRight;
                     if (gap <= maxAdjacentGap) {
                         curRight = cr.Right;
@@ -1493,6 +1495,47 @@ namespace ContextMeter {
                     }
                 }
             } catch { }
+        }
+
+        private static bool IsRightOfAnchor(Rect candidate, Rect anchor, Native.RECT mainRect) {
+            return !candidate.IsEmpty
+                && candidate.Left >= anchor.Right - 8.0
+                && candidate.Right > anchor.Right + 8.0
+                && candidate.Left > anchor.Left + 8.0
+                && candidate.Left <= mainRect.Right + 5.0;
+        }
+
+        private static bool HasSameRowPermissionButton(AutomationElement anchorEl, Rect anchorRect) {
+            if (anchorEl == null) return false;
+            try {
+                TreeWalker walker = TreeWalker.ControlViewWalker;
+                AutomationElement parent = walker.GetParent(anchorEl);
+                if (parent == null) return false;
+                double anchorMidY = (anchorRect.Top + anchorRect.Bottom) / 2.0;
+                double rowTol = Math.Max(24.0, anchorRect.Height * 0.65);
+                AutomationElement cur = walker.GetFirstChild(parent);
+                int steps = 0;
+                while (cur != null && steps < 40) {
+                    steps++;
+                    try {
+                        if (cur.Current.ControlType == ControlType.Button) {
+                            string nm = cur.Current.Name ?? "";
+                            if (nm == "\u66f4\u6539\u6743\u9650" || nm == "Change permissions") {
+                                bool cOff = false;
+                                try { cOff = cur.Current.IsOffscreen; } catch { cOff = false; }
+                                if (!cOff) {
+                                    Rect cr = cur.Current.BoundingRectangle;
+                                    if (!cr.IsEmpty && Math.Abs(((cr.Top + cr.Bottom) / 2.0) - anchorMidY) <= rowTol) {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    } catch { }
+                    cur = walker.GetNextSibling(cur);
+                }
+            } catch { }
+            return false;
         }
 
         private static bool HasSameRowEditToRight(AutomationElement anchorEl, Rect anchorRect) {
@@ -1561,9 +1604,8 @@ namespace ContextMeter {
                             try { cOff = cur.Current.IsOffscreen; } catch { cOff = false; }
                             if (!cOff) {
                                 Rect cr = cur.Current.BoundingRectangle;
-                                if (!cr.IsEmpty
-                                    && Math.Abs(((cr.Top + cr.Bottom) / 2.0) - anchorMidY) <= rowTol
-                                    && cr.Left > effectiveAnchorRect.Right + 2.0 && cr.Left <= mainRect.Right + 5) {
+                                if (IsRightOfAnchor(cr, effectiveAnchorRect, mainRect)
+                                    && Math.Abs(((cr.Top + cr.Bottom) / 2.0) - anchorMidY) <= rowTol) {
                                     string cname = cur.Current.Name ?? "";
                                     ControlType ct = cur.Current.ControlType;
                                     if ((ct == ControlType.Image && (cname.StartsWith("\u4e0a\u4e0b\u6587\u7528\u91cf") || cname.StartsWith("Context usage")))
@@ -1672,6 +1714,10 @@ namespace ContextMeter {
                         fallbackAdd = isFallbackAddButton;
                     }
                 }
+                if (fallbackAdd) {
+                    // Always re-discover from fallback mode so newly mounted permission buttons/chips promote cleanly
+                    anchor = null;
+                }
                 if (anchor != null) {
                     try {
                         bool offscreen = false;
@@ -1691,9 +1737,8 @@ namespace ContextMeter {
                                         Rect rr = rightGuard.Current.BoundingRectangle;
                                         double rMidY = (r.Top + r.Bottom) / 2.0;
                                         double rowTol = Math.Max(24.0, r.Height * 0.65);
-                                        if (!gOff && !rr.IsEmpty
-                                            && Math.Abs(((rr.Top + rr.Bottom) / 2.0) - rMidY) <= rowTol
-                                            && rr.Left > r.Right + 2.0 && rr.Left <= mainRect.Right + 5) {
+                                        if (!gOff && IsRightOfAnchor(rr, r, mainRect)
+                                            && Math.Abs(((rr.Top + rr.Bottom) / 2.0) - rMidY) <= rowTol) {
                                             rg = rr.Left;
                                             guardOk = true;
                                         }
@@ -2020,6 +2065,11 @@ foreach ($name in $labelMap.Keys) {
 $ui.DragHandle.ToolTip = L 'Drag'
 $ui.SpeedButton.ToolTip = L 'SpeedTip'
 $ui.QuotaButton.ToolTip = L 'QuotaTip'
+$ui.QuotaRefreshButton.ToolTip = L 'QuotaRefresh'
+$script:quotaSpinTransform = New-Object Windows.Media.RotateTransform 0.0
+$ui.QuotaRefreshIconHost.RenderTransformOrigin = New-Object Windows.Point(0.5, 0.5)
+$ui.QuotaRefreshIconHost.RenderTransform = $script:quotaSpinTransform
+$script:quotaSpinActive = $false
 $chart.EmptyText = L 'EmptyChart'
 
 # Mutex & stop file
@@ -2039,12 +2089,13 @@ $placementPath = Join-Path $runtime 'placement.json'
 
 function Read-MonitorPlacement {
     $value = @{
-        layoutVersion = 2
-        autoAnchor    = $true
-        theme         = 'light'
-        leftRatio     = 0.5
-        bottom        = 24.0
-        scalePercent  = 100
+        layoutVersion       = 2
+        autoAnchor          = $true
+        theme               = 'light'
+        leftRatio           = 0.5
+        bottom              = 24.0
+        scalePercent        = 100
+        quotaRefreshMinutes = 60
     }
     $migrated = $false
     if (Test-Path -LiteralPath $placementPath) {
@@ -2052,6 +2103,13 @@ function Read-MonitorPlacement {
             $saved = Get-Content -LiteralPath $placementPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($null -ne $saved.leftRatio) { $value.leftRatio = Limit-MonitorRatio ([double]$saved.leftRatio) }
             if ($null -ne $saved.bottom) { $value.bottom = [Math]::Max(0.0, [double]$saved.bottom) }
+            if ($null -ne $saved.quotaRefreshMinutes) {
+                try {
+                    $qrm = [double]$saved.quotaRefreshMinutes
+                    if ($qrm -eq 0) { $value.quotaRefreshMinutes = 0 }
+                    else { $value.quotaRefreshMinutes = [int][Math]::Max(15, [Math]::Min(1440, [Math]::Round($qrm))) }
+                } catch {}
+            }
             if ([int]$saved.layoutVersion -ge 2) {
                 $value.layoutVersion = [int]$saved.layoutVersion
                 if ($null -ne $saved.autoAnchor) { $value.autoAnchor = [bool]$saved.autoAnchor }
@@ -2102,6 +2160,12 @@ $script:dragging = $false
 $script:closed = $false
 $script:ownerHandle = [IntPtr]::Zero
 $script:ownerPid = 0
+$script:ownerCodexExe = ''
+$script:ownerCodexExePid = 0
+$script:quotaRefreshReqAt = [datetime]::MinValue
+$script:quotaRefreshPreMs = [int64]0
+$script:quotaRefreshPreSeq = 0
+$script:quotaRefreshItems = @()
 $script:ownerBounds = $null
 $script:lastCheckedForeground = [IntPtr]::Zero
 $script:nextFollowSync = [datetime]::MinValue
@@ -2124,9 +2188,10 @@ $script:recovering = $false
 $script:currentScale = 1.0
 $script:cardScale = 1.0
 $script:codexZoomFactor = 1.0
+$script:codexZoomFromUia = $false
 $script:codexSansFontSize = 16.0
 $script:codexFontScale = 1.0
-$script:codexFontFamilyStack = 'Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI'
+$script:codexFontFamilyStack = 'Segoe UI, Microsoft YaHei UI'
 $script:lastAppearanceSig = ''
 $script:isDark = ($script:placement.theme -eq 'dark')
 $script:quotaAvailable = $false
@@ -2235,7 +2300,7 @@ function Update-WindowSize {
     $ui.Bar.Measure((New-Object Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
     $scale = [double]$script:currentScale
     $w = [Math]::Ceiling($ui.Bar.DesiredSize.Width)
-    $h = [Math]::Ceiling(36.0 * $scale)
+    $h = [Math]::Ceiling(32.0 * $scale)
     if ($w -lt 80) { $w = 80 }
     if ($window.Width -ne $w) { $window.Width = $w }
     if ($window.Height -ne $h) { $window.Height = $h }
@@ -2253,10 +2318,14 @@ function Update-DragHandleVisibility {
 
 function Apply-CodexTypography($appearance) {
     $sansPx = 16.0
+    $winZoom = 1.0
     $customFont = ''
     if ($null -ne $appearance) {
         if ($null -ne $appearance.sans_font_size) {
             try { $sansPx = [double]$appearance.sans_font_size } catch { $sansPx = 16.0 }
+        }
+        if ($null -ne $appearance.window_zoom) {
+            try { $winZoom = [Math]::Max(0.75, [Math]::Min(1.50, [double]$appearance.window_zoom)) } catch { $winZoom = 1.0 }
         }
         if ($script:isDark -and $appearance.dark_font_family) {
             $customFont = [string]$appearance.dark_font_family
@@ -2265,13 +2334,16 @@ function Apply-CodexTypography($appearance) {
         }
     }
     $sansPx = [Math]::Max(11.0, [Math]::Min(24.0, $sansPx))
-    $defaultStack = 'Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI'
+    $defaultStack = 'Segoe UI, Microsoft YaHei UI'
     $stack = if (-not [string]::IsNullOrWhiteSpace($customFont)) { $customFont + ', ' + $defaultStack } else { $defaultStack }
-    $pillFs = [Math]::Round([Math]::Max(12.5, [Math]::Min(20.0, $sansPx * 0.97)), 1)
-    $fontScale = [Math]::Round([Math]::Max(0.92, [Math]::Min(1.28, $sansPx / 15.0)), 3)
-    $sig = $stack + '|' + $pillFs + '|' + $fontScale
-    if ($sig -eq $script:lastAppearanceSig) { return }
+    $pillFs = [Math]::Round([Math]::Max(13.0, [Math]::Min(18.5, $sansPx * 0.94)), 1)
+    $fontScale = [Math]::Round([Math]::Max(0.90, [Math]::Min(1.18, $sansPx / 15.5)), 3)
+    $useZoomSeed = (-not $script:codexZoomFromUia -or -not $script:placement.autoAnchor)
+    $zoomChanged = ($useZoomSeed -and [Math]::Abs($winZoom - [double]$script:codexZoomFactor) -ge 0.02)
+    $sig = $stack + '|' + $pillFs + '|' + $fontScale + '|' + $(if ($useZoomSeed) { $winZoom } else { 'uia' })
+    if ($sig -eq $script:lastAppearanceSig -and -not $zoomChanged) { return }
     $script:lastAppearanceSig = $sig
+    if ($useZoomSeed) { $script:codexZoomFactor = $winZoom }
     $script:codexSansFontSize = $sansPx
     $script:codexFontScale = $fontScale
     $script:codexFontFamilyStack = $stack
@@ -2291,7 +2363,8 @@ function Apply-EffectiveScale {
     $baseScale = [double]$script:placement.scalePercent / 100.0
     $zoom = if ($script:placement.autoAnchor) { [double]$script:codexZoomFactor } else { 1.0 }
     $barScale = $baseScale * $zoom
-    $cardScale = $baseScale * $zoom * [double]$script:codexFontScale
+    $cardZoom = 1.0 + ($zoom - 1.0) * 0.75
+    $cardScale = [Math]::Round([Math]::Max(0.82, [Math]::Min(1.30, $baseScale * $cardZoom * [double]$script:codexFontScale)), 3)
     $script:currentScale = $barScale
     $script:cardScale = $cardScale
     $barTf = [Windows.Media.ScaleTransform]::new($barScale, $barScale)
@@ -2383,6 +2456,84 @@ foreach ($step in $script:zoomSteps) {
     [void]$menu.Items.Add($item)
 }
 
+function Set-QuotaRefreshVisual([bool]$spinning) {
+    $ui.QuotaRefreshButton.IsEnabled = (-not $spinning)
+    $ui.QuotaRefreshButton.ToolTip = L $(if ($spinning) { 'QuotaRefreshing' } else { 'QuotaRefresh' })
+    if ($spinning -and -not $script:quotaSpinActive) {
+        $script:quotaSpinActive = $true
+        if (-not $RenderPreview) {
+            $anim = New-Object Windows.Media.Animation.DoubleAnimation
+            $anim.From = 0.0
+            $anim.To = 360.0
+            $anim.Duration = New-Object Windows.Duration([timespan]::FromMilliseconds(850))
+            $anim.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+            $script:quotaSpinTransform.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $anim)
+        }
+    } elseif (-not $spinning -and $script:quotaSpinActive) {
+        $script:quotaSpinActive = $false
+        $script:quotaSpinTransform.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
+        $script:quotaSpinTransform.Angle = 0.0
+    }
+}
+
+function Format-QuotaUpdatedText($quota) {
+    if ($null -ne $quota -and $null -ne $quota.updated_at_ms) {
+        $dtUpd = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$quota.updated_at_ms).ToLocalTime()
+        $fmtUpd = if ($dtUpd.Date -eq [datetime]::Now.Date) { $dtUpd.ToString('HH:mm:ss') } else { $dtUpd.ToString('MM/dd HH:mm') }
+        return (L 'QuotaUpdated') -f $fmtUpd
+    }
+    return ''
+}
+
+function Request-QuotaRefresh {
+    try {
+        $reqPath = Join-Path $runtime 'quota-refresh.request'
+        [string][DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() | Set-Content -LiteralPath $reqPath -Encoding ASCII
+        $script:quotaRefreshPreMs = if ($null -ne $script:lastState -and $null -ne $script:lastState.quota -and $null -ne $script:lastState.quota.updated_at_ms) { [int64]$script:lastState.quota.updated_at_ms } else { [int64]0 }
+        $script:quotaRefreshPreSeq = if ($null -ne $script:lastState -and $null -ne $script:lastState.quota -and $null -ne $script:lastState.quota.refresh_seq) { [int]$script:lastState.quota.refresh_seq } else { 0 }
+        $script:quotaRefreshReqAt = [datetime]::UtcNow
+        Set-QuotaRefreshVisual $true
+        $refreshText = L 'QuotaRefreshing'
+        if ($ui.ValQuotaUpdated.Text -and $ui.ValQuotaUpdated.Text -ne '—' -and $ui.ValQuotaUpdated.Text -notlike ('*' + $refreshText + '*')) {
+            $ui.ValQuotaUpdated.Text = $ui.ValQuotaUpdated.Text + ' · ' + $refreshText
+        } else {
+            $ui.ValQuotaUpdated.Text = $refreshText
+        }
+    } catch {}
+}
+
+[void]$menu.Items.Add((New-Object Windows.Controls.Separator))
+
+$quotaRefreshNowItem = New-Object Windows.Controls.MenuItem
+$quotaRefreshNowItem.Header = L 'MenuQuotaRefreshNow'
+$quotaRefreshNowItem.Add_Click({ Request-QuotaRefresh })
+[void]$menu.Items.Add($quotaRefreshNowItem)
+
+$quotaAutoMenu = New-Object Windows.Controls.MenuItem
+$quotaAutoMenu.Header = L 'MenuQuotaAutoRefresh'
+$script:quotaRefreshItems = @()
+foreach ($opt in @(
+    @{ mins = 60;  key = 'MenuQuotaEvery1h' },
+    @{ mins = 120; key = 'MenuQuotaEvery2h' },
+    @{ mins = 0;   key = 'MenuQuotaOff' }
+)) {
+    $qItem = New-Object Windows.Controls.MenuItem
+    $qItem.Tag = $opt.mins
+    $qItem.Header = L $opt.key
+    $qItem.IsCheckable = $true
+    $qItem.IsChecked = ([int]$script:placement.quotaRefreshMinutes -eq $opt.mins)
+    $qItem.Add_Click({
+        param($sender, $eventArgs)
+        $chosen = [int]$sender.Tag
+        $script:placement.quotaRefreshMinutes = $chosen
+        foreach ($qi in $script:quotaRefreshItems) { $qi.IsChecked = ([int]$qi.Tag -eq $chosen) }
+        Save-MonitorPlacement
+    })
+    $script:quotaRefreshItems += $qItem
+    [void]$quotaAutoMenu.Items.Add($qItem)
+}
+[void]$menu.Items.Add($quotaAutoMenu)
+
 [void]$menu.Items.Add((New-Object Windows.Controls.Separator))
 
 $script:autoStartItem = New-Object Windows.Controls.MenuItem
@@ -2399,6 +2550,7 @@ $ui.BarHost.ContextMenu = $menu
 $menu.Add_Opened({
     Close-DetailsPopup
     $script:autoStartItem.IsChecked = (Get-MonitorAutoStartEnabled)
+    foreach ($qi in $script:quotaRefreshItems) { $qi.IsChecked = ([int]$qi.Tag -eq [int]$script:placement.quotaRefreshMinutes) }
 })
 
 # Formatters
@@ -2956,12 +3108,7 @@ function Set-Usage($data) {
         } else {
             $ui.ValCredits.Text = L 'CreditsNone'
         }
-        if ($null -ne $quota.updated_at_ms) {
-            $dtUpd = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$quota.updated_at_ms).ToLocalTime()
-            $ui.ValQuotaUpdated.Text = (L 'QuotaUpdated') -f $dtUpd.ToString('HH:mm:ss')
-        } else {
-            $ui.ValQuotaUpdated.Text = ''
-        }
+        $ui.ValQuotaUpdated.Text = Format-QuotaUpdatedText $quota
     } else {
         $ui.QuotaEmptyText.Text = L 'QuotaNoData'
         $ui.QuotaEmptyText.Visibility = 'Visible'
@@ -2970,6 +3117,28 @@ function Set-Usage($data) {
         $ui.QuotaSecondaryPanel.Visibility = 'Collapsed'
         $ui.ValCredits.Text = '—'
         $ui.ValQuotaUpdated.Text = ''
+    }
+
+    $rpcRefreshing = ($null -ne $quota -and $quota.refreshing -eq $true)
+    if ($rpcRefreshing) {
+        $script:quotaRefreshReqAt = [datetime]::MinValue
+    } elseif ($script:quotaRefreshReqAt -ne [datetime]::MinValue) {
+        $curUpdMs = if ($null -ne $quota -and $null -ne $quota.updated_at_ms) { [int64]$quota.updated_at_ms } else { [int64]0 }
+        $curSeq = if ($null -ne $quota -and $null -ne $quota.refresh_seq) { [int]$quota.refresh_seq } else { 0 }
+        if ($curSeq -gt $script:quotaRefreshPreSeq -or $curUpdMs -gt $script:quotaRefreshPreMs -or ([datetime]::UtcNow - $script:quotaRefreshReqAt).TotalSeconds -ge 12.0) {
+            $script:quotaRefreshReqAt = [datetime]::MinValue
+        }
+    }
+    $isQuotaRefreshing = $rpcRefreshing -or ($script:quotaRefreshReqAt -ne [datetime]::MinValue)
+    $ui.QuotaRefreshButton.Visibility = 'Visible'
+    Set-QuotaRefreshVisual $isQuotaRefreshing
+    if ($isQuotaRefreshing) {
+        $refreshText = L 'QuotaRefreshing'
+        if ($ui.ValQuotaUpdated.Text -and $ui.ValQuotaUpdated.Text -ne '—') {
+            $ui.ValQuotaUpdated.Text = $ui.ValQuotaUpdated.Text + ' · ' + $refreshText
+        } else {
+            $ui.ValQuotaUpdated.Text = $refreshText
+        }
     }
 
     Update-WindowSize
@@ -2983,6 +3152,13 @@ function Update-Age {
     if ($script:recovering -or ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [double]$data.heartbeat_ms) -gt 6000) {
         $ui.ContextButton.ToolTip = L 'Stale'
     }
+    if ($script:quotaRefreshReqAt -ne [datetime]::MinValue -and ([datetime]::UtcNow - $script:quotaRefreshReqAt).TotalSeconds -ge 12.0) {
+        $script:quotaRefreshReqAt = [datetime]::MinValue
+        if ($null -eq $data.quota -or $data.quota.refreshing -ne $true) {
+            Set-QuotaRefreshVisual $false
+            $ui.ValQuotaUpdated.Text = Format-QuotaUpdatedText $data.quota
+        }
+    }
 }
 
 function Select-BarLayoutMode([double]$availDip) {
@@ -2991,9 +3167,9 @@ function Select-BarLayoutMode([double]$availDip) {
     $rank = @{ 'hidden' = 0; 'icons' = 1; 'tight' = 2; 'full' = 3 }
     $curRank = if ($rank.ContainsKey($script:layoutMode)) { $rank[$script:layoutMode] } else { 3 }
 
-    $fullNeed  = 322.0 * $s + $(if ($curRank -lt 3) { $h } else { 0.0 })
-    $tightNeed = 258.0 * $s + $(if ($curRank -lt 2) { $h } else { 0.0 })
-    $iconsNeed = 126.0 * $s + $(if ($curRank -lt 1) { $h } else { 0.0 })
+    $fullNeed  = 310.0 * $s + $(if ($curRank -lt 3) { $h } else { 0.0 })
+    $tightNeed = 248.0 * $s + $(if ($curRank -lt 2) { $h } else { 0.0 })
+    $iconsNeed = 120.0 * $s + $(if ($curRank -lt 1) { $h } else { 0.0 })
 
     if ($availDip -ge $fullNeed)  { return 'full' }
     if ($availDip -ge $tightNeed) { return 'tight' }
@@ -3017,8 +3193,8 @@ function Set-BarLayoutMode([string]$mode) {
     if ($mode -eq 'full') {
         for ($i = 0; $i -lt 3; $i++) {
             $btns[$i].Width = [double]::NaN
-            $btns[$i].Height = 34.0
-            $btns[$i].Padding = New-Object Windows.Thickness(10, 2, 10, 2)
+            $btns[$i].Height = 32.0
+            $btns[$i].Padding = New-Object Windows.Thickness(9, 2, 9, 2)
             $btns[$i].Margin = if ($i -lt 2) { New-Object Windows.Thickness(0, 0, 8, 0) } else { New-Object Windows.Thickness(0) }
             $texts[$i].Visibility = 'Visible'
             $icons[$i].Margin = New-Object Windows.Thickness(0, 0, 6, 0)
@@ -3030,7 +3206,7 @@ function Set-BarLayoutMode([string]$mode) {
     } elseif ($mode -eq 'tight') {
         for ($i = 0; $i -lt 3; $i++) {
             $btns[$i].Width = [double]::NaN
-            $btns[$i].Height = 34.0
+            $btns[$i].Height = 32.0
             $btns[$i].Padding = New-Object Windows.Thickness(6, 2, 6, 2)
             $btns[$i].Margin = if ($i -lt 2) { New-Object Windows.Thickness(0, 0, 3, 0) } else { New-Object Windows.Thickness(0) }
             $texts[$i].Visibility = 'Visible'
@@ -3043,8 +3219,8 @@ function Set-BarLayoutMode([string]$mode) {
     } else {
         # Circular icon-only mode (all 3 icons visible when quota available)
         for ($i = 0; $i -lt 3; $i++) {
-            $btns[$i].Width = 34.0
-            $btns[$i].Height = 34.0
+            $btns[$i].Width = 32.0
+            $btns[$i].Height = 32.0
             $btns[$i].Padding = New-Object Windows.Thickness(0)
             $texts[$i].Visibility = 'Collapsed'
             $icons[$i].Margin = New-Object Windows.Thickness(0)
@@ -3127,11 +3303,12 @@ function Sync-OverlayPosition([bool]$isMoveResizeEvent) {
             [ref]$hideNoComposer
         )
         if ($ok) {
-            # Adapt softly to Codex page zoom (baseline 更改权限 height = 37.33 DIP)
+            # Adapt to Codex page zoom (baseline 更改权限 height at 1.0x zoom = 31.2 DIP)
             if ($anchorHpx -gt 16.0 -and $sy -gt 0.0) {
-                $rawZoom = ($anchorHpx / $sy) / 37.33
+                $script:codexZoomFromUia = $true
+                $rawZoom = ($anchorHpx / $sy) / 31.2
                 $clampedZoom = [Math]::Max(0.75, [Math]::Min(1.50, $rawZoom))
-                $targetZoom = if ([Math]::Abs($clampedZoom - 1.0) -lt 0.08) { 1.0 } else { [Math]::Round($clampedZoom * 20.0) / 20.0 }
+                $targetZoom = if ([Math]::Abs($clampedZoom - 1.0) -lt 0.04) { 1.0 } else { [Math]::Round($clampedZoom * 20.0) / 20.0 }
                 if ([Math]::Abs($targetZoom - [double]$script:codexZoomFactor) -ge 0.05) {
                     $script:codexZoomFactor = $targetZoom
                     Apply-EffectiveScale
@@ -3261,9 +3438,21 @@ function Follow-Owner {
 
     Ensure-OwnerHooks $script:ownerHandle
 
+    if ($script:ownerPid -gt 0 -and $script:ownerPid -ne $script:ownerCodexExePid) {
+        $script:ownerCodexExePid = $script:ownerPid
+        $script:ownerCodexExe = ''
+        try {
+            $ownerProc = Get-Process -Id $script:ownerPid -ErrorAction SilentlyContinue
+            if ($null -ne $ownerProc -and $ownerProc.Path) {
+                $siblingCodex = Join-Path (Split-Path $ownerProc.Path) 'resources\codex.exe'
+                if (Test-Path -LiteralPath $siblingCodex) { $script:ownerCodexExe = $siblingCodex }
+            }
+        } catch {}
+    }
+
     if ($now -gt $script:nextOwnerWrite) {
         try {
-            @{ process_id = $script:ownerPid; window_handle = $script:ownerHandle.ToInt64(); heartbeat_ms = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() } |
+            @{ process_id = $script:ownerPid; window_handle = $script:ownerHandle.ToInt64(); codex_exe = $script:ownerCodexExe; heartbeat_ms = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() } |
                 ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $runtime 'owner.json') -Encoding UTF8
         } catch {}
         $script:nextOwnerWrite = $now.AddSeconds(1)
@@ -3557,6 +3746,8 @@ $ui.PricingLinkButton.Add_Click({
     Start-Process 'https://developers.openai.com/api/docs/pricing'
 })
 
+$ui.QuotaRefreshButton.Add_Click({ Request-QuotaRefresh })
+
 # Drag handle hover & reposition
 $ui.Bar.Add_MouseEnter({ $ui.DragHandle.Opacity = 0.55 })
 $ui.Bar.Add_MouseLeave({ $ui.DragHandle.Opacity = 0.0 })
@@ -3654,6 +3845,7 @@ $timer.Add_Tick({
                 $script:lastStateWrite = $stateFile.LastWriteTimeUtc
                 if ($null -ne $parsed.data_rev -and [int]$parsed.data_rev -eq $script:lastDataRev -and $null -ne $script:lastState) {
                     $script:lastState.heartbeat_ms = $parsed.heartbeat_ms
+                    Update-Age
                 } else {
                     $script:lastDataRev = if ($null -ne $parsed.data_rev) { [int]$parsed.data_rev } else { -1 }
                     Set-Usage $parsed
@@ -3672,6 +3864,11 @@ $timer.Add_Tick({
 
 $window.Add_Closed({
     $script:closed = $true
+    if ($script:quotaSpinActive) {
+        $script:quotaSpinActive = $false
+        $script:quotaSpinTransform.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
+        $script:quotaSpinTransform.Angle = 0.0
+    }
     $chart.StopAnimations()
     Close-DetailsPopup
     $timer.Stop()

@@ -1,4 +1,9 @@
-"""Read local Codex usage only. No network, prompt export, or Codex writes."""
+"""Read local Codex usage telemetry with optional read-only quota refresh via local codex app-server.
+
+Chat/context/speed/cost telemetry is strictly local read-only. Account quota refresh invokes the
+official local `codex.exe app-server` (`account/rateLimits/read`, zero tokens, zero chats created)
+and can be disabled (`quotaRefreshMinutes: 0`) for strict offline-only mode.
+"""
 from __future__ import annotations
 
 import argparse
@@ -6,14 +11,18 @@ from collections import OrderedDict, deque
 from contextlib import closing
 import ctypes
 import datetime as dt
+import glob
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
+import subprocess
+import threading
 import time
 
-from active_chat import ActiveChat, read_owner
+from active_chat import ActiveChat, read_owner_info
 from billing import BillingLedger
 
 SPEED_MAX_AGE_MS = 5000
@@ -764,8 +773,95 @@ class UsageReader:
         }
 
 
-def build_quota_snapshot(rate_limits, updated_at_ms, now_ms=None):
+def normalize_rpc_rate_limits(raw):
+    """Normalize account/rateLimits/read result (camelCase) or direct rateLimits dict."""
+    if not isinstance(raw, dict):
+        return None
+    rl = raw.get("rateLimits")
+    if not isinstance(rl, dict):
+        by_id = raw.get("rateLimitsByLimitId")
+        if isinstance(by_id, dict):
+            if isinstance(by_id.get("codex"), dict):
+                rl = by_id["codex"]
+            else:
+                for val in by_id.values():
+                    if isinstance(val, dict):
+                        rl = val
+                        break
+    if not isinstance(rl, dict):
+        rl = raw
+
+    def norm_win(w):
+        if not isinstance(w, dict):
+            return None
+        used = w.get("usedPercent")
+        if used is None:
+            used = w.get("used_percent")
+        if used is None:
+            return None
+        try:
+            used_f = float(used)
+        except (TypeError, ValueError):
+            return None
+        win_mins = w.get("windowDurationMins")
+        if win_mins is None:
+            win_mins = w.get("window_duration_mins")
+        if win_mins is None:
+            win_mins = w.get("window_minutes")
+        resets_at = w.get("resetsAt")
+        if resets_at is None:
+            resets_at = w.get("resets_at")
+        return {
+            "used_percent": used_f,
+            "window_minutes": win_mins,
+            "resets_at": resets_at,
+        }
+
+    primary = norm_win(rl.get("primary"))
+    secondary = norm_win(rl.get("secondary"))
+    if primary is None and secondary is None:
+        return None
+
+    credits_raw = rl.get("credits")
+    credits = None
+    if isinstance(credits_raw, dict):
+        has_credits = credits_raw.get("hasCredits")
+        if has_credits is None:
+            has_credits = credits_raw.get("has_credits")
+        credits = {
+            "has_credits": bool(has_credits) if has_credits is not None else False,
+            "unlimited": bool(credits_raw.get("unlimited")),
+            "balance": credits_raw.get("balance"),
+        }
+
+    plan_type = rl.get("planType")
+    if plan_type is None:
+        plan_type = rl.get("plan_type")
+
+    return {
+        "primary": primary,
+        "secondary": secondary,
+        "plan_type": plan_type,
+        "credits": credits,
+    }
+
+
+def build_quota_snapshot(rate_limits, updated_at_ms, now_ms=None, source=None, refreshing=False, refresh_seq=0):
+    is_refreshing = bool(refreshing)
+    seq = int(refresh_seq or 0)
     if not isinstance(rate_limits, dict):
+        if is_refreshing or seq > 0:
+            return {
+                "display_percent": None,
+                "primary": None,
+                "secondary": None,
+                "plan_type": None,
+                "credits": None,
+                "updated_at_ms": updated_at_ms,
+                "source": source,
+                "refreshing": is_refreshing,
+                "refresh_seq": seq,
+            }
         return None
     now_s = (time.time() if now_ms is None else now_ms / 1000.0)
 
@@ -797,6 +893,18 @@ def build_quota_snapshot(rate_limits, updated_at_ms, now_ms=None):
     primary = normalize_window(rate_limits.get("primary"))
     secondary = normalize_window(rate_limits.get("secondary"))
     if primary is None and secondary is None:
+        if is_refreshing or seq > 0:
+            return {
+                "display_percent": None,
+                "primary": None,
+                "secondary": None,
+                "plan_type": None,
+                "credits": None,
+                "updated_at_ms": updated_at_ms,
+                "source": source,
+                "refreshing": is_refreshing,
+                "refresh_seq": seq,
+            }
         return None
     display_pct = (
         primary["effective_remaining_percent"]
@@ -810,31 +918,58 @@ def build_quota_snapshot(rate_limits, updated_at_ms, now_ms=None):
         "plan_type": rate_limits.get("plan_type"),
         "credits": rate_limits.get("credits"),
         "updated_at_ms": updated_at_ms,
+        "source": source,
+        "refreshing": is_refreshing,
+        "refresh_seq": seq,
     }
 
 
-def seed_latest_rate_limits(home):
-    """Scan the tail 128KB of the 3 most recent session files for quota info."""
-    sessions_dir = home / "sessions"
-    if not sessions_dir.exists():
-        return None, None
-    candidates = []
-    try:
-        for p in sessions_dir.rglob("*.jsonl"):
-            try:
-                candidates.append((p.stat().st_mtime, p))
-            except OSError:
-                continue
-    except OSError:
-        return None, None
-    candidates.sort(key=lambda x: x[0], reverse=True)
-    best_rl = None
-    best_ms = None
-    for _, path in candidates[:8]:
+class SessionRateLimitScanner:
+    """Periodic mtime-gated tail scanner across the 8 newest local session JSONL files."""
+    def __init__(self, home, interval_s=60.0):
+        self.home = Path(home)
+        self.interval_s = float(interval_s)
+        self._cache = {}  # Path -> (mtime_ns, size, rl, ts_ms)
+        self._next_scan = 0.0
+
+    def scan_now(self):
+        self._next_scan = time.monotonic() + self.interval_s
+        sessions_dir = self.home / "sessions"
+        if not sessions_dir.exists():
+            return None, None
+        candidates = []
+        try:
+            for p in sessions_dir.rglob("*.jsonl"):
+                try:
+                    st = p.stat()
+                    candidates.append((st.st_mtime_ns, st.st_size, p))
+                except OSError:
+                    continue
+        except OSError:
+            return None, None
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        top = candidates[:8]
+        live_paths = set()
+        best_rl = None
+        best_ms = None
+        for mtime_ns, size, path in top:
+            live_paths.add(path)
+            cached = self._cache.get(path)
+            if cached is not None and cached[0] == mtime_ns and cached[1] == size:
+                rl, ts = cached[2], cached[3]
+            else:
+                rl, ts = self._read_tail_rate_limit(path, size)
+                self._cache[path] = (mtime_ns, size, rl, ts)
+            if rl is not None and ts is not None and (best_ms is None or ts > best_ms):
+                best_rl = rl
+                best_ms = ts
+        if len(self._cache) > 32:
+            self._cache = {k: v for k, v in self._cache.items() if k in live_paths}
+        return best_rl, best_ms
+
+    def _read_tail_rate_limit(self, path, size):
         try:
             with path.open("rb") as f:
-                f.seek(0, os.SEEK_END)
-                size = f.tell()
                 start = max(0, size - 131072)
                 f.seek(start)
                 chunk = f.read()
@@ -851,14 +986,301 @@ def seed_latest_rate_limits(home):
                 pl = ev.get("payload") or {}
                 rl = pl.get("rate_limits")
                 if isinstance(rl, dict) and (rl.get("primary") or rl.get("secondary")):
-                    ts = stamp_ms(ev.get("timestamp")) or (path.stat().st_mtime * 1000)
-                    if best_ms is None or ts > best_ms:
-                        best_rl = rl
-                        best_ms = ts
-                    break
+                    ts = stamp_ms(ev.get("timestamp")) or (path.stat().st_mtime * 1000.0)
+                    return rl, ts
         except OSError:
-            continue
-    return best_rl, best_ms
+            pass
+        return None, None
+
+    def poll(self):
+        if time.monotonic() < self._next_scan:
+            return None, None
+        return self.scan_now()
+
+
+def seed_latest_rate_limits(home):
+    """Scan the tail 128KB of the 8 most recent session files for quota info."""
+    return SessionRateLimitScanner(home).scan_now()
+
+
+class RuntimeConfigReader:
+    """Mtime-cached reader for placement.json and settings.json quota refresh config."""
+    def __init__(self, runtime_dir):
+        self.runtime_dir = Path(runtime_dir)
+        self.placement_path = self.runtime_dir / "placement.json"
+        self.settings_path = self.runtime_dir / "settings.json"
+        self.last_sig = None
+        self.cached = (60, None)
+        self.next_check = 0.0
+
+    def _file_sig(self, path):
+        try:
+            st = path.stat()
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
+    def _read_json(self, path):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def _normalize_minutes(self, value):
+        if isinstance(value, bool) or value is None:
+            return None
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return None
+        if num == 0:
+            return 0
+        return int(max(15, min(1440, round(num))))
+
+    def poll(self):
+        now = time.monotonic()
+        if now < self.next_check:
+            return self.cached
+        self.next_check = now + 2.0
+        sig = (self._file_sig(self.placement_path), self._file_sig(self.settings_path))
+        if sig == self.last_sig:
+            return self.cached
+        self.last_sig = sig
+        placement = self._read_json(self.placement_path) if sig[0] is not None else {}
+        settings = self._read_json(self.settings_path) if sig[1] is not None else {}
+        mins = self._normalize_minutes(placement.get("quotaRefreshMinutes"))
+        if mins is None:
+            mins = self._normalize_minutes(settings.get("quotaRefreshMinutes"))
+        if mins is None:
+            mins = 60
+        codex_exe = settings.get("codexExe")
+        if not isinstance(codex_exe, str) or not codex_exe.strip():
+            codex_exe = None
+        else:
+            codex_exe = codex_exe.strip()
+        self.cached = (mins, codex_exe)
+        return self.cached
+
+
+def find_codex_executable(override_path=None, owner_info=None):
+    """Locate official local codex.exe without hardcoding user-specific paths."""
+    is_win = (os.name == "nt")
+
+    def _valid(path):
+        if not path or not isinstance(path, str):
+            return False
+        if is_win and not path.lower().endswith(".exe"):
+            return False
+        return os.path.isfile(path)
+
+    if _valid(override_path):
+        return override_path
+    if isinstance(owner_info, dict):
+        owner_exe = owner_info.get("codex_exe")
+        if _valid(owner_exe):
+            return owner_exe
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if local_app_data:
+        pattern = os.path.join(local_app_data, "OpenAI", "Codex", "bin", "*", "codex.exe")
+        cands = [p for p in glob.glob(pattern) if _valid(p)]
+        if cands:
+            try:
+                cands.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+            except OSError:
+                pass
+            return cands[0]
+    for name in ("codex.exe", "codex"):
+        found = shutil.which(name)
+        if _valid(found):
+            return found
+    return None
+
+
+class QuotaRefresher:
+    """Single-flight background reader calling official local `codex.exe app-server` rateLimits/read."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.in_flight = False
+        self.last_attempt_mono = 0.0
+        self.last_manual_attempt_mono = 0.0
+        self.last_success_mono = 0.0
+        self.consecutive_failures = 0
+        self.refresh_seq = 0
+        self.pending_result = None
+        self._seen_owner_pid = None
+
+    def is_in_flight(self):
+        with self._lock:
+            return self.in_flight
+
+    def get_refresh_seq(self):
+        with self._lock:
+            return self.refresh_seq
+
+    def take_result(self):
+        with self._lock:
+            res = self.pending_result
+            self.pending_result = None
+            return res
+
+    def fetch_sync(self, exe, timeout_s=10.0):
+        """Invoke `codex.exe app-server` once for account/rateLimits/read and guarantee cleanup."""
+        if not exe:
+            return None
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        try:
+            proc = subprocess.Popen(
+                [exe, "app-server"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                shell=False,
+                creationflags=creationflags,
+            )
+        except OSError:
+            return None
+
+        result_holder = {}
+
+        def _reader():
+            try:
+                for raw in proc.stdout:
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        msg = json.loads(line)
+                    except (ValueError, TypeError):
+                        continue
+                    msg_id = msg.get("id")
+                    if msg_id == 1:
+                        init_done = json.dumps({"jsonrpc": "2.0", "method": "initialized", "params": {}}) + "\n"
+                        req_rl = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "account/rateLimits/read", "params": {}}) + "\n"
+                        proc.stdin.write((init_done + req_rl).encode("utf-8"))
+                        proc.stdin.flush()
+                    elif msg_id == 2:
+                        norm = normalize_rpc_rate_limits(msg.get("result"))
+                        if norm is not None:
+                            result_holder["rl"] = norm
+                        break
+            except (OSError, ValueError, BrokenPipeError):
+                pass
+
+        reader_th = threading.Thread(target=_reader, daemon=True)
+        try:
+            init_req = json.dumps({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"clientInfo": {"name": "codex-context-monitor", "version": "1.0.2"}},
+            }) + "\n"
+            proc.stdin.write(init_req.encode("utf-8"))
+            proc.stdin.flush()
+            reader_th.start()
+            reader_th.join(timeout=timeout_s)
+        except (OSError, ValueError, BrokenPipeError):
+            pass
+        finally:
+            try:
+                if proc.stdin is not None:
+                    proc.stdin.close()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=2.0)
+            except (subprocess.TimeoutExpired, OSError):
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1.0)
+                except OSError:
+                    pass
+        return result_holder.get("rl")
+
+    def _run_worker(self, exe):
+        rl = None
+        try:
+            rl = self.fetch_sync(exe, timeout_s=10.0)
+        finally:
+            now_mono = time.monotonic()
+            fetched_ms = int(time.time() * 1000)
+            with self._lock:
+                self.in_flight = False
+                self.refresh_seq += 1
+                if rl is not None:
+                    self.last_success_mono = now_mono
+                    self.consecutive_failures = 0
+                    self.pending_result = (rl, fetched_ms)
+                else:
+                    self.consecutive_failures += 1
+
+    def _should_trigger(self, interval_minutes, latest_rl, latest_rl_ms, now_ms, owner_changed, manual_requested, now_mono):
+        if manual_requested:
+            return (self.last_manual_attempt_mono == 0.0 or (now_mono - self.last_manual_attempt_mono) >= 2.0)
+        if not interval_minutes or interval_minutes <= 0:
+            return False
+        if self.consecutive_failures > 0:
+            backoff_s = min(3600.0, 300.0 * (2 ** min(4, self.consecutive_failures - 1)))
+            if (now_mono - self.last_attempt_mono) < backoff_s:
+                return False
+
+        # Trigger A: Codex startup / restart when cached quota is missing or older than 5 min
+        if owner_changed:
+            stale_for_start = (latest_rl is None or latest_rl_ms is None or (now_ms - latest_rl_ms) >= 300_000)
+            if stale_for_start and (self.last_attempt_mono == 0.0 or (now_mono - self.last_attempt_mono) >= 300.0):
+                return True
+
+        # Trigger B: Idle periodic refresh
+        interval_s = float(interval_minutes) * 60.0
+        data_age_s = float("inf") if latest_rl_ms is None else max(0.0, (now_ms - latest_rl_ms) / 1000.0)
+        if data_age_s >= interval_s and (self.last_attempt_mono == 0.0 or (now_mono - self.last_attempt_mono) >= interval_s):
+            return True
+
+        # Trigger C: Post-reset window refresh (30s past resets_at, before a newer sample arrives)
+        if isinstance(latest_rl, dict):
+            now_s = now_ms / 1000.0
+            for key in ("primary", "secondary"):
+                win = latest_rl.get(key)
+                if not isinstance(win, dict):
+                    continue
+                resets_at = win.get("resets_at")
+                if isinstance(resets_at, (int, float)) and now_s >= (resets_at + 30.0):
+                    if latest_rl_ms is None or latest_rl_ms < (resets_at * 1000.0):
+                        if self.last_attempt_mono == 0.0 or (now_mono - self.last_attempt_mono) >= 900.0:
+                            return True
+        return False
+
+    def maybe_trigger(self, interval_minutes, latest_rl, latest_rl_ms, now_ms, owner_pid, manual_requested, exe_override=None, owner_info=None):
+        now_mono = time.monotonic()
+        with self._lock:
+            owner_changed = bool(owner_pid and owner_pid != self._seen_owner_pid)
+            if owner_pid:
+                self._seen_owner_pid = owner_pid
+            if self.in_flight:
+                return False
+            if manual_requested:
+                self.consecutive_failures = 0
+            if not self._should_trigger(
+                interval_minutes, latest_rl, latest_rl_ms, now_ms, owner_changed, manual_requested, now_mono
+            ):
+                if manual_requested:
+                    self.refresh_seq += 1
+                return False
+            exe = find_codex_executable(exe_override, owner_info)
+            if not exe:
+                self.last_attempt_mono = now_mono
+                if manual_requested:
+                    self.last_manual_attempt_mono = now_mono
+                    self.refresh_seq += 1
+                self.consecutive_failures += 1
+                return False
+            self.in_flight = True
+            self.last_attempt_mono = now_mono
+            if manual_requested:
+                self.last_manual_attempt_mono = now_mono
+        worker = threading.Thread(target=self._run_worker, args=(exe,), daemon=True)
+        worker.start()
+        return True
 
 
 class ClientSpeed:
@@ -1077,35 +1499,45 @@ class CodexAppearanceReader:
             except OSError:
                 pass
 
-        if sans_size is None and sig[1] is not None:
+        window_zoom = 1.0
+        if sig[1] is not None:
             try:
                 if sig[1][1] < 4 * 1024 * 1024:
                     gs = json.loads(self.gs_path.read_text(encoding="utf-8", errors="ignore"))
                     if isinstance(gs, dict):
+                        top_zoom = gs.get("electron:window-zoom")
+                        if isinstance(top_zoom, (int, float)):
+                            window_zoom = float(top_zoom)
                         for v in gs.values():
                             if not isinstance(v, dict):
                                 continue
-                            for k2, v2 in v.items():
-                                if "appearance-analytics-snapshots" in k2 and isinstance(v2, list) and v2:
-                                    fp = v2[-1].get("fingerprint") if isinstance(v2[-1], dict) else None
-                                    if isinstance(fp, str):
-                                        fp_obj = json.loads(fp)
-                                        ui_px = fp_obj.get("uiFontSizePx")
-                                        if isinstance(ui_px, (int, float)):
-                                            sans_size = float(ui_px)
-                                    break
+                            nested_zoom = v.get("electron:window-zoom")
+                            if isinstance(nested_zoom, (int, float)):
+                                window_zoom = float(nested_zoom)
+                            if sans_size is None:
+                                for k2, v2 in v.items():
+                                    if "appearance-analytics-snapshots" in k2 and isinstance(v2, list) and v2:
+                                        fp = v2[-1].get("fingerprint") if isinstance(v2[-1], dict) else None
+                                        if isinstance(fp, str):
+                                            fp_obj = json.loads(fp)
+                                            ui_px = fp_obj.get("uiFontSizePx")
+                                            if isinstance(ui_px, (int, float)):
+                                                sans_size = float(ui_px)
+                                        break
             except (OSError, ValueError, TypeError):
                 pass
 
         if sans_size is None:
             sans_size = 15.0
         sans_size = max(11.0, min(24.0, sans_size))
+        window_zoom = max(0.75, min(1.60, window_zoom))
         if code_size is not None:
             code_size = max(10.0, min(22.0, code_size))
 
         self.cached = {
             "sans_font_size": round(sans_size, 1),
             "code_font_size": round(code_size, 1) if code_size is not None else None,
+            "window_zoom": round(window_zoom, 2),
             "light_font_family": light_font,
             "dark_font_family": dark_font,
         }
@@ -1123,16 +1555,27 @@ def run(args):
     follower = ClientFollower = ActiveChat()
     client_speed = ClientSpeed(home)
     appearance_reader = CodexAppearanceReader(home)
-    latest_rl, latest_rl_ms = seed_latest_rate_limits(home)
+    rl_scanner = SessionRateLimitScanner(home, interval_s=60.0)
+    runtime_cfg = RuntimeConfigReader(runtime)
+    quota_refresher = QuotaRefresher()
+    refresh_req_path = runtime / "quota-refresh.request"
+    latest_rl, latest_rl_ms = rl_scanner.scan_now()
+    latest_rl_source = "session_log" if latest_rl is not None else None
     next_meta = 0
     data_rev = 0
     last_payload_sig = None
     last_write_mono = 0.0
     while parent_alive(args.parent_pid):
+        owner_info = read_owner_info(runtime / "owner.json")
+        owner_pid = None
+        if owner_info:
+            raw_pid = owner_info.get("process_id")
+            if type(raw_pid) is int and raw_pid > 0:
+                owner_pid = raw_pid
         active = (
             {"thread_id": args.thread_id, "source": "diagnostic", "status": "following"}
             if args.once and args.thread_id
-            else follower.poll(read_owner(runtime / "owner.json"))
+            else follower.poll(owner_pid)
         )
         requested = active["thread_id"]
         changed = requested != selected
@@ -1177,6 +1620,12 @@ def run(args):
             while len(readers) > 8:
                 readers.popitem(last=False)
 
+        scanned_rl, scanned_ms = rl_scanner.poll()
+        if scanned_rl is not None and scanned_ms is not None and (latest_rl_ms is None or scanned_ms > latest_rl_ms):
+            latest_rl = scanned_rl
+            latest_rl_ms = scanned_ms
+            latest_rl_source = "session_log"
+
         if reader:
             reader.poll()
             if reader.rate_limits is not None and (
@@ -1184,6 +1633,7 @@ def run(args):
             ):
                 latest_rl = reader.rate_limits
                 latest_rl_ms = reader.rate_limits_ms
+                latest_rl_source = "session_log"
             state = reader.snapshot()
         else:
             state = {
@@ -1195,7 +1645,43 @@ def run(args):
                 "error": "当前页面暂无本地聊天" if not selected else "等待当前聊天的用量记录",
             }
 
+        rpc_res = quota_refresher.take_result()
+        if rpc_res is not None:
+            rpc_rl, rpc_ms = rpc_res
+            if latest_rl_ms is None or rpc_ms >= latest_rl_ms:
+                latest_rl = rpc_rl
+                latest_rl_ms = rpc_ms
+                latest_rl_source = "app_server"
+
+        refresh_interval_min, codex_exe_override = runtime_cfg.poll()
         now_ms = int(time.time() * 1000)
+        if args.once:
+            if args.refresh_quota:
+                exe = find_codex_executable(codex_exe_override, owner_info)
+                rpc_rl = quota_refresher.fetch_sync(exe, timeout_s=10.0)
+                if rpc_rl is not None:
+                    latest_rl = rpc_rl
+                    latest_rl_ms = int(time.time() * 1000)
+                    latest_rl_source = "app_server"
+        else:
+            manual_requested = False
+            if refresh_req_path.exists():
+                try:
+                    refresh_req_path.unlink()
+                    manual_requested = True
+                except OSError:
+                    pass
+            quota_refresher.maybe_trigger(
+                refresh_interval_min,
+                latest_rl,
+                latest_rl_ms,
+                now_ms,
+                owner_pid,
+                manual_requested,
+                exe_override=codex_exe_override,
+                owner_info=owner_info,
+            )
+
         state.update({
             "version": 3,
             "thread_id": selected,
@@ -1205,7 +1691,14 @@ def run(args):
             "binding": "automatic",
             "active_window": active,
             "client_speed": client_speed.poll(ClientFollower),
-            "quota": build_quota_snapshot(latest_rl, latest_rl_ms, now_ms),
+            "quota": build_quota_snapshot(
+                latest_rl,
+                latest_rl_ms,
+                now_ms,
+                source=latest_rl_source,
+                refreshing=quota_refresher.is_in_flight(),
+                refresh_seq=quota_refresher.get_refresh_seq(),
+            ),
             "subagent_threads": subagent_threads,
             "codex_appearance": appearance_reader.poll(),
         })
@@ -1236,4 +1729,5 @@ if __name__ == "__main__":
     parser.add_argument("--codex-home")
     parser.add_argument("--parent-pid", type=int)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--refresh-quota", action="store_true")
     run(parser.parse_args())

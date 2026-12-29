@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#requirements--quick-setup)
 [![Python: 3.8+ stdlib only](https://img.shields.io/badge/Python-3.8%2B%20stdlib%20only-3776AB.svg)](#requirements--quick-setup)
-[![Network: Offline Read-Only](https://img.shields.io/badge/Network-Offline%20%2F%20Read--Only-2EA043.svg)](#security-privacy--av-safety)
+[![Privacy: Local-First (Offline Mode)](https://img.shields.io/badge/Privacy-Local--First%20(Offline%20Mode)-2EA043.svg)](#security-privacy--av-safety)
 
 A lightweight floating companion status bar for the **Windows Codex Desktop app**. It docks cleanly next to the composer toolbar and displays **context window usage, throughput speed, and account rate limits** with **Antigravity PowerTools-style** expandable cards.
 
-**Zero Injection · Zero Network Calls · Plain-Text Transparent Scripts · Stdlib-Only Python**
+**Zero Injection · Local-First (Optional Offline Mode) · Plain-Text Transparent Scripts · Stdlib-Only Python**
 
 ---
 
@@ -37,7 +37,7 @@ All screenshots below are rendered directly from the application using **synthet
 - **Interactive detail cards**
   - **Context window**: 6-segment stacked breakdown (Messages / System prompt / System tools / Subagents / Skills / Plugins / Remaining space) with expandable sub-items, cache reuse vs. new step input, and optional attached subagent threads.
   - **Session stats**: Turns/steps, actual model, cumulative tokens, API cost estimate, average/peak/latest speed, 14-sample dual Bezier curve (throughput + cache hit) with **hover scrubbing crosshair, frosted floating readout pill, dynamic `Output / TTFT` footer, reveal animation, and live running pulse**.
-  - **Account quota**: Dynamically derives window labels & reset formatting from `window_minutes` (supports Plus 5h/7d, Pro weekly-only whether in `primary` or `secondary`, custom durations, and auto-hides the pill when no limit exists).
+  - **Account quota**: Dynamically derives window labels & reset formatting from `window_minutes` (supports Plus 5h/7d, Pro weekly-only whether in `primary` or `secondary`, custom durations, and auto-hides the pill when no limit exists). Includes a **header refresh icon button**, date-aware timestamp, and idle auto-refresh (default **1 hour**; switchable to **2 hours** or **Off**) to stay accurate after server-side global quota resets.
 - **Native-feeling docking & Z-order stability**
   - Win32 `GW_OWNER` binding + `WinEventHook` tracks moving, resizing, maximize/restore, sidebar toggles, and growing composer height.
   - **Automatic Z-order self-healing & minimize guard**: Prevents cross-process owned WPF windows from slipping behind Codex after taskbar minimize/restore; includes a 1.5 s hidden-state watchdog to avoid getting stuck hidden.
@@ -59,7 +59,7 @@ The monitor reads only local Codex files (`sessions/**/*.jsonl`, `state_5.sqlite
 | **Total context %** | `total_tokens ÷ context_window` from `token_usage_record` / `token_count` | **Exact (official)** — cached tokens still occupy context |
 | **Cache reuse & hit rate** | `cached_input_tokens ÷ input_tokens` | **Exact (official)** |
 | **Total tokens / turns / steps / model** | Deduplicated `token_usage_record` & `turn_context` events | **Exact (official)** |
-| **5h / 7d remaining quota** | `token_count.rate_limits` (seeded across recent session tails) | **Exact (official)** — expired windows reset to `100%` |
+| **5h / 7d remaining quota** | Local `token_count.rate_limits` (60s cross-session tail scan) + optional official local `codex.exe app-server` (`account/rateLimits/read`) | **Exact (official)**; auto-refreshes when idle (default 1h, configurable to 2h or Off), on Codex restart/expiry — **0 tokens, no chat created, monitor never touches credentials** |
 | **6-category context breakdown** | Event content estimated & proportionally calibrated to `total_tokens` | **Sum error = 0**; individual slices are estimates; rebuilds from `replacement_history` on compaction |
 | **Speed (`tok/s`) & TTFT** | `item_completed` timestamps & `output_tokens` | **Per-step estimate** (includes reasoning; updates once per model step, ~3–15 s/step) |
 | **API estimate (USD)** | Built-in `app/pricing.json` (checked `2026-12-27`) | **Estimate** — supports cache rates & `>272K` long-context pricing; not a subscription bill |
@@ -94,7 +94,7 @@ The monitor reads only local Codex files (`sessions/**/*.jsonl`, `state_5.sqlite
 | `关闭开机自启.cmd` | Remove per-user auto-start entry |
 | `打包分享版.cmd` | Build a clean shareable `release/CodexContextMonitor-Portable.zip` |
 
-Right-click the status bar to toggle **Auto-anchor**, **Center horizontally (drag handle)**, **Light / Dark theme**, **Zoom (100%/125%/150%)**, and **Auto-start**. Preferences persist in `data/placement.json`.
+Right-click the status bar to toggle **Auto-anchor**, **Center horizontally (drag handle)**, **Light / Dark theme**, **Zoom (100%/125%/150%)**, **Refresh quota now & idle auto-refresh (1h / 2h / Off)**, and **Auto-start**. Preferences persist in `data/placement.json`.
 
 ---
 
@@ -102,7 +102,7 @@ Right-click the status bar to toggle **Auto-anchor**, **Center horizontally (dra
 
 - **Fully auditable plain-text scripts** (`.cmd`, `.py`, `.pyw`, `.ps1`, `.xaml`, `.json`). No `.exe`, `.lnk`, or `.vbs` launchers.
 - **AV-friendly**: Avoids `-WindowStyle Hidden` flags (uses `CREATE_NO_WINDOW` only) and global `SetWindowsHookEx` hooks.
-- **Offline read-only**: Zero network requests, zero firewall prompts, zero modification or injection into the Codex client.
+- **Local-first & transparent**: Chat, context, throughput, and cost telemetry are **100% local read-only** — zero prompts, files, or telemetry leave your machine. Only when **idle quota auto-refresh** (default 1h) is enabled or you click the **header refresh icon button** does the monitor invoke the official local `codex.exe app-server` read-only method `account/rateLimits/read` (**0 tokens, no chat created, monitor never reads `auth.json` or credentials**). Set **Auto-refresh quota (idle) → Off** in the right-click menu for strict offline log-only mode.
 - **Automatic unblock**: Launch scripts clear `Zone.Identifier` (Mark-of-the-Web) after downloading.
 
 ---

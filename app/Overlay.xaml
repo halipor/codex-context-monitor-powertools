@@ -1,11 +1,11 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Codex Context Monitor" Width="320" Height="36" WindowStyle="None"
+ Title="Codex Context Monitor" Width="320" Height="32" WindowStyle="None"
  ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
  Topmost="False" ShowInTaskbar="False" ShowActivated="False"
- FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+ FontFamily="Segoe UI, Microsoft YaHei UI"
  Typography.NumeralAlignment="Tabular" UseLayoutRounding="True" SnapsToDevicePixels="True"
- TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto">
+ TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale">
  <Window.Resources>
   <!-- Dynamic theme brushes (updated by Apply-Theme in Overlay.ps1) -->
   <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF"/>
@@ -32,14 +32,14 @@
    <Setter Property="Background" Value="{DynamicResource PillIdleBgBrush}"/>
    <Setter Property="BorderBrush" Value="Transparent"/>
    <Setter Property="BorderThickness" Value="0"/>
-   <Setter Property="Padding" Value="10,2"/>
-   <Setter Property="Height" Value="34"/>
+   <Setter Property="Padding" Value="9,2"/>
+   <Setter Property="Height" Value="32"/>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="Button">
-      <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="17" Padding="{TemplateBinding Padding}">
+      <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
       <ControlTemplate.Triggers>
@@ -96,12 +96,46 @@
     </Setter.Value>
    </Setter>
   </Style>
+
+  <!-- Subtle ghost icon button (Antigravity-style) -->
+  <Style x:Key="IconGhostButtonStyle" TargetType="Button">
+   <Setter Property="Width" Value="24"/>
+   <Setter Property="Height" Value="24"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Bd" Width="24" Height="24" CornerRadius="6" Background="{TemplateBinding Background}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PillHoverBgBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+       </Trigger>
+       <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PillActiveBgBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Bd" Property="Opacity" Value="0.65"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
  </Window.Resources>
 
  <Grid Background="Transparent">
   <!-- Inline 3-pill status bar placed right of「帮我批准」 -->
   <Grid Name="BarHost" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Top">
-   <Border Name="Bar" Height="36" CornerRadius="18" Padding="2,0,4,0" Background="{DynamicResource BarBgBrush}" VerticalAlignment="Center">
+   <Border Name="Bar" Height="32" CornerRadius="16" Padding="2,0,4,0" Background="{DynamicResource BarBgBrush}" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock Name="DragHandle" Text="⠿" FontSize="12" FontFamily="Segoe UI Symbol"
                 Background="{DynamicResource PillIdleBgBrush}"
@@ -111,24 +145,24 @@
      <!-- Pill 1: Context % -->
      <Button Name="ContextButton" Style="{StaticResource PillButtonStyle}" Margin="0,0,8,0">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-       <Grid Name="ContextRingHost" Width="20" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"/>
-       <TextBlock Name="ContextPillText" Text="—" FontSize="15.5" FontWeight="Normal"
+       <Grid Name="ContextRingHost" Width="19" Height="19" Margin="0,0,6,0" VerticalAlignment="Center"/>
+       <TextBlock Name="ContextPillText" Text="—" FontSize="15.0" FontWeight="Normal"
                   Foreground="{DynamicResource PillTextBrush}" VerticalAlignment="Center"/>
       </StackPanel>
      </Button>
      <!-- Pill 2: Speed tok/s -->
      <Button Name="SpeedButton" Style="{StaticResource PillButtonStyle}" Margin="0,0,8,0">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-       <Grid Name="SpeedIconHost" Width="20" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"/>
-       <TextBlock Name="SpeedPillText" Text="— tok/s" FontSize="15.5" FontWeight="Normal"
+       <Grid Name="SpeedIconHost" Width="19" Height="19" Margin="0,0,6,0" VerticalAlignment="Center"/>
+       <TextBlock Name="SpeedPillText" Text="— tok/s" FontSize="15.0" FontWeight="Normal"
                   Foreground="#4A8E38" VerticalAlignment="Center"/>
       </StackPanel>
      </Button>
      <!-- Pill 3: Quota % -->
      <Button Name="QuotaButton" Style="{StaticResource PillButtonStyle}">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-       <Grid Name="QuotaIconHost" Width="20" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"/>
-       <TextBlock Name="QuotaPillText" Text="—" FontSize="15.5" FontWeight="Normal"
+       <Grid Name="QuotaIconHost" Width="19" Height="19" Margin="0,0,6,0" VerticalAlignment="Center"/>
+       <TextBlock Name="QuotaPillText" Text="—" FontSize="15.0" FontWeight="Normal"
                   Foreground="#B07D0A" VerticalAlignment="Center"/>
       </StackPanel>
      </Button>
@@ -155,7 +189,7 @@
       <Grid Margin="0,0,0,10">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Name="LblUsedPrefix" Text="已使用" FontSize="15" FontWeight="SemiBold"
+        <TextBlock Name="LblUsedPrefix" Text="已使用" FontSize="15" FontWeight="Normal"
                    Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,5,0"/>
         <TextBlock Name="ContextPercentLarge" Text="—" FontSize="15" FontWeight="SemiBold"
                    Foreground="{DynamicResource PrimaryTextBrush}"/>
@@ -377,31 +411,31 @@
 
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblTurnsSteps" Text="轮次 / 步数" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValTurnsSteps" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValTurnsSteps" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblActualModel" Text="实际模型" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValActualModel" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValActualModel" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblCumulativeTokens" Text="累计 Token" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValCumulativeTokens" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValCumulativeTokens" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblApiReferenceCost" Text="API 参考费用" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValApiCost" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValApiCost" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblAvgSpeed" Text="平均速度" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValAvgSpeed" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValAvgSpeed" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblPeakSpeed" Text="峰值速度" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValPeakSpeed" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValPeakSpeed" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblLastSpeed" Text="最近速度" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValLastSpeed" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValLastSpeed" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
 
       <!-- Inset chart card -->
@@ -442,13 +476,13 @@
       <!-- Cache hit row -->
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblCacheHit" Text="缓存命中" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValCacheHit" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValCacheHit" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
 
       <!-- Expandable More stats -->
       <Button Name="MoreStatsButton" Style="{StaticResource RowButtonStyle}" Height="28" Margin="0,1,0,0">
        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Name="LblMoreStats" Text="更多统计" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}"/>
+        <TextBlock Name="LblMoreStats" Text="更多统计" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}"/>
         <TextBlock Name="ChevronMoreStats" Text="›" FontSize="15" Margin="6,-1,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
        </StackPanel>
       </Button>
@@ -485,15 +519,15 @@
       <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,10,0,8"/>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblModelTime" Text="模型用时" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValModelTime" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValModelTime" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblToolTime" Text="工具用时" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValToolTime" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValToolTime" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Height="27"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblTtft" Text="首 Token 延迟" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-       <TextBlock Name="ValTtft" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="ValTtft" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
      </StackPanel>
     </Border>
@@ -509,9 +543,22 @@
       <Grid Margin="0,0,0,12">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblQuotaTitle" Text="账户额度与限流" FontSize="12.5" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
-       <Border Name="PlanBadge" Grid.Column="1" Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,2" Visibility="Collapsed">
-        <TextBlock Name="PlanBadgeText" Text="Plus" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource BadgeTextBrush}"/>
-       </Border>
+       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Border Name="PlanBadge" Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center" Visibility="Collapsed">
+         <TextBlock Name="PlanBadgeText" Text="Plus" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource BadgeTextBrush}"/>
+        </Border>
+        <Button Name="QuotaRefreshButton" Style="{StaticResource IconGhostButtonStyle}" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="刷新额度">
+         <Grid Name="QuotaRefreshIconHost" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Viewbox Width="13.5" Height="13.5" Stretch="Uniform">
+           <Canvas Width="24" Height="24">
+            <Path Data="M 3 12 A 9 9 0 0 1 18 5.3 L 21 8 M 21 3 V 8 H 16 M 21 12 A 9 9 0 0 1 6 18.7 L 3 16 M 3 21 V 16 H 8"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+           </Canvas>
+          </Viewbox>
+         </Grid>
+        </Button>
+       </StackPanel>
       </Grid>
 
       <TextBlock Name="QuotaEmptyText" Text="等待额度记录" FontSize="13" Foreground="{DynamicResource MutedTextBrush}" Visibility="Collapsed" Margin="0,4,0,6"/>
@@ -520,7 +567,7 @@
       <StackPanel Name="QuotaPrimaryPanel" Margin="0,0,0,14">
        <Grid Margin="0,0,0,6">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <TextBlock Name="LblQuota5h" Text="5 小时剩余" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}"/>
+        <TextBlock Name="LblQuota5h" Text="5 小时剩余" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}"/>
         <TextBlock Name="ValQuota5hPct" Grid.Column="1" Text="—" FontSize="14.5" FontWeight="SemiBold" Foreground="#B07D0A"/>
        </Grid>
        <Border Height="8" CornerRadius="4" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True" Margin="0,0,0,6">
@@ -533,7 +580,7 @@
       <StackPanel Name="QuotaSecondaryPanel" Margin="0,0,0,10">
        <Grid Margin="0,0,0,6">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <TextBlock Name="LblQuota7d" Text="7 天剩余" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}"/>
+        <TextBlock Name="LblQuota7d" Text="7 天剩余" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}"/>
         <TextBlock Name="ValQuota7dPct" Grid.Column="1" Text="—" FontSize="14.5" FontWeight="SemiBold" Foreground="#3D8B37"/>
        </Grid>
        <Border Height="8" CornerRadius="4" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True" Margin="0,0,0,6">
@@ -546,7 +593,7 @@
       <Grid Margin="0,0,0,4">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblCredits" Text="额外点数" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
-       <TextBlock Name="ValCredits" Grid.Column="1" Text="—" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}"/>
+       <TextBlock Name="ValCredits" Grid.Column="1" Text="—" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}"/>
       </Grid>
       <TextBlock Name="ValQuotaUpdated" Text="—" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}"/>
      </StackPanel>

@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#环境要求与快速部署)
 [![Python: 3.8+ stdlib only](https://img.shields.io/badge/Python-3.8%2B%20stdlib%20only-3776AB.svg)](#环境要求与快速部署)
-[![Network: Offline Read-Only](https://img.shields.io/badge/Network-Offline%20%2F%20Read--Only-2EA043.svg)](#安全隐私与防误报说明)
+[![Privacy: Local-First (Offline Mode)](https://img.shields.io/badge/Privacy-Local--First%20(Offline%20Mode)-2EA043.svg)](#安全隐私与防误报说明)
 
 适用于 **Windows 版 Codex 桌面端**的轻量级悬浮状态监控工具。以贴近原生的透明状态条实时展示**上下文窗口占用、会话吞吐速率与账户剩余额度**，点击展开 **Antigravity PowerTools 风格**的详情卡片。
 
-**零客户端注入 · 零网络请求 · 纯文本透明源码 · 零第三方 Python 依赖**
+**零客户端注入 · 本地优先（可关闭额度联网同步） · 纯文本透明源码 · 零第三方 Python 依赖**
 
 ---
 
@@ -37,7 +37,7 @@
 - **可交互详情卡片**
   - **上下文窗口**：6 段分类堆叠进度条（消息 / 系统提示 / 系统工具 / 子智能体 / 技能 / 插件 / 剩余空间），带 `›` 的分类可展开子明细；底部显示缓存复用上下文与本步新增输入，有派生子智能体线程时自动显示。
   - **会话统计**：轮次/步数、实际模型、累计 Token、API 参考费用、平均/峰值/最近速度、近 14 次吞吐与缓存双曲线图（支持**鼠标悬停滑移准星 + 磨砂浮窗读数 + 底部步骤 `输出 / TTFT` 联动**、展开动画与生成中绿点脉冲），以及模型用时、工具用时、首 Token 延迟。
-  - **账户额度**：按 `window_minutes` 动态识别周期标题与重置格式（兼容 Plus 双窗口 5h/7d、Pro 仅 7d 周限额无论位于 `primary` 或 `secondary`、其他自定义周期及无额度自动隐藏）。
+  - **账户额度**：按 `window_minutes` 动态识别周期标题与重置格式（兼容 Plus 双窗口 5h/7d、Pro 仅 7d 周限额无论位于 `primary` 或 `secondary`、其他自定义周期及无额度自动隐藏）。提供**右上角矢量刷新按钮**与日期感知时间戳，并支持空闲自动刷新（默认每 1 小时，右键可切 **2 小时** 或 **关闭**）以应对服务端全局额度重置。
 - **原生级贴靠与交互**
   - 基于 Win32 `GW_OWNER` 层级归属与 `WinEventHook`，实时跟随移动、缩放、最大化/还原、侧边栏展开收起及输入框增高。
   - **Z 序自愈 + 最小化保护**：解决跨进程 Owned 窗口在任务栏最小化/还原后偶发被宿主盖住的问题；处于隐藏态超过 1.5 秒会自动做干净复查，防止“假死隐藏”。
@@ -60,7 +60,7 @@
 | **总上下文占比**（如 `42.5%`） | `token_usage_record` / `token_count` 的 `total_tokens ÷ context_window` | **精确（官方接口值）**，缓存 Token 仍计入上下文窗口 |
 | **缓存复用与命中率** | `cached_input_tokens ÷ input_tokens` | **精确（官方接口值）** |
 | **累计 Token / 轮次 / 步数 / 实际模型** | 会话全量 `token_usage_record` 与 `turn_context` 去重汇总 | **精确（官方接口值）**，与 Codex 账本一致 |
-| **5h / 7d 账户剩余额度** | `token_count.rate_limits`（含跨会话尾扫初始化） | **精确（官方回报值）**，窗口过期后自动按 `100%` 显示 |
+| **5h / 7d 账户剩余额度** | 本地 `token_count.rate_limits`（每 60s 跨会话尾扫）+ 可选调用官方本地 `codex.exe app-server`（`account/rateLimits/read`） | **精确（官方回报值）**；空闲自动刷新（默认 1h，可设为 2h 或关闭）、Codex 重启/过期时同步，**0 Token 消耗、不建对话、本工具不读取登录凭据** |
 | **6 项上下文分类明细** | 本地事件文本按 ASCII/CJK 比例估算，再等比校准至官方 `total_tokens` | **合计误差 = 0**；单类为合理估算值；遇到上下文压缩（compaction）时按 `replacement_history` 自动重置重建 |
 | **速率（`tok/s`）与 TTFT** | `item_completed` 时间戳与 `token_usage_record` 的 `output_tokens` | **按步估算值**（含思考输出，随每一步完成更新，约 `3–15 s/步`，非逐 Token 瞬时解码速率） |
 | **API 参考费用（USD）** | 内置 `app/pricing.json`（核对于 `2026-12-27`） | **估算值**，支持缓存读/写与 `>272K` 长上下文费率；缺失档位默认 Standard，不等同于订阅账单或实际扣款 |
@@ -97,7 +97,7 @@
 | `关闭开机自启.cmd` | 移除当前用户开机自启项 |
 | `打包分享版.cmd` | 生成干净的 `release/CodexContextMonitor-Portable.zip`（自动排除个人数据并校验无硬编码路径） |
 
-右键点击悬浮条可快速切换：**自动贴靠** / **水平居中（手动拖动）** / **浅色与深色主题** / **缩放（100%/125%/150%）** / **开机自动监听**，设置保存在本地 `data/placement.json`。
+右键点击悬浮条可快速切换：**自动贴靠** / **水平居中（手动拖动）** / **浅色与深色主题** / **缩放（100%/125%/150%）** / **立即刷新额度与空闲自动刷新（1h / 2h / 关闭）** / **开机自动监听**，设置保存在本地 `data/placement.json`。
 
 ---
 
@@ -105,7 +105,7 @@
 
 - **100% 透明可读源码**：仅包含 `.cmd`、`.py`、`.pyw`、`.ps1`、`.xaml`、`.json`，**无预编译 `.exe`、无 `.lnk`、无 `.vbs`**。
 - **避免杀软误报**：不使用易触发启发式拦截的 `-WindowStyle Hidden` 参数，仅通过标准 `CREATE_NO_WINDOW` 启动；不使用 `SetWindowsHookEx` 全局键鼠钩子。
-- **零网络请求**：不上传任何对话、账号或遥测数据，也不会触发防火墙拦截。
+- **本地优先、透明可控**：聊天、上下文、速率与费用统计 **100% 本地只读**，不上传任何对话内容或遥测数据。仅在启用**账户额度空闲自动刷新**（默认每 1 小时）或手动点击**右上角刷新按钮**时，调用官方本地 `codex.exe app-server` 的只读接口 `account/rateLimits/read`（**0 Token、不新建会话、本程序绝不读取 `auth.json` 等凭据**）。可在右键菜单将「额度空闲自动刷新」设为 **关闭**，进入纯离线本地日志模式。
 - **不修改客户端**：不对 Codex MSIX 程序包做任何注入、补丁或写入。
 - **自动解除下载锁定**：从浏览器下载解压后，启动脚本会自动清理 `Zone.Identifier` 锁定标记。
 - **开源仓库卫生**：`.gitignore` 已严格排除 `data/`、`release/`、`backups/`、`source/` 与 `__pycache__/`，所有预览图均为合成脱敏数据。
