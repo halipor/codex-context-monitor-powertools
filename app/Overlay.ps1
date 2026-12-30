@@ -2050,18 +2050,39 @@ $labelMap = @{
     LblModelTime       = 'ModelTime'
     LblToolTime        = 'ToolTime'
     LblTtft            = 'Ttft'
-    LblQuotaTitle      = 'QuotaTitle'
-    LblQuota5h         = 'Quota5h'
-    LblQuota7d         = 'Quota7d'
-    LblCredits         = 'CreditsLabel'
-    LblModelUsage      = 'ModelUsage'
-    LblPricingLink     = 'PricingLink'
+    LblQuotaTitle          = 'QuotaTitle'
+    LblQuota5h             = 'Quota5h'
+    LblQuota7d             = 'Quota7d'
+    LblQuotaSettings       = 'QuotaSettings'
+    LblCredits             = 'CreditsLabel'
+    LblModelUsage          = 'ModelUsage'
+    LblPricingLink         = 'PricingLink'
+    LblSettingsTitle       = 'SettingsTitle'
+    LblSettingsTheme       = 'SettingsTheme'
+    LblThemeLight          = 'SettingsThemeLight'
+    LblThemeDark           = 'SettingsThemeDark'
+    LblSettingsZoom        = 'SettingsZoom'
+    LblSettingsAutoAnchor  = 'SettingsAutoAnchor'
+    LblSettingsAutoAnchorSub = 'SettingsAutoAnchorSub'
+    LblSettingsCenter      = 'SettingsCenterBtn'
+    LblSettingsQuotaRefresh = 'SettingsQuotaRefresh'
+    LblSettingsRefreshNow  = 'SettingsRefreshNow'
+    LblSettingsAutoStart   = 'SettingsAutoStart'
+    LblSettingsAutoStartSub = 'SettingsAutoStartSub'
+    LblSettingsTip         = 'SettingsTip'
 }
 foreach ($name in $labelMap.Keys) {
     if ($ui.ContainsKey($name) -and $null -ne $ui[$name]) {
         $ui[$name].Text = L $labelMap[$name]
     }
 }
+$ui.BtnQuota5.Content     = L 'SettingsQuota5m'
+$ui.BtnQuota15.Content    = L 'SettingsQuota15m'
+$ui.BtnQuota30.Content    = L 'SettingsQuota30m'
+$ui.BtnQuota60.Content    = L 'SettingsQuota60m'
+$ui.BtnQuota0.Content     = L 'SettingsQuotaOff'
+$ui.QuotaSettingsButton.ToolTip = L 'QuotaSettingsTip'
+$ui.SettingsBackButton.ToolTip  = L 'SettingsBackTip'
 $ui.DragHandle.ToolTip = L 'Drag'
 $ui.SpeedButton.ToolTip = L 'SpeedTip'
 $ui.QuotaButton.ToolTip = L 'QuotaTip'
@@ -2095,7 +2116,7 @@ function Read-MonitorPlacement {
         leftRatio           = 0.5
         bottom              = 24.0
         scalePercent        = 100
-        quotaRefreshMinutes = 60
+        quotaRefreshMinutes = 15
     }
     $migrated = $false
     if (Test-Path -LiteralPath $placementPath) {
@@ -2107,7 +2128,7 @@ function Read-MonitorPlacement {
                 try {
                     $qrm = [double]$saved.quotaRefreshMinutes
                     if ($qrm -eq 0) { $value.quotaRefreshMinutes = 0 }
-                    else { $value.quotaRefreshMinutes = [int][Math]::Max(15, [Math]::Min(1440, [Math]::Round($qrm))) }
+                    else { $value.quotaRefreshMinutes = [int][Math]::Max(5, [Math]::Min(1440, [Math]::Round($qrm))) }
                 } catch {}
             }
             if ([int]$saved.layoutVersion -ge 2) {
@@ -2166,6 +2187,7 @@ $script:quotaRefreshReqAt = [datetime]::MinValue
 $script:quotaRefreshPreMs = [int64]0
 $script:quotaRefreshPreSeq = 0
 $script:quotaRefreshItems = @()
+$script:syncingSettingsUi = $false
 $script:ownerBounds = $null
 $script:lastCheckedForeground = [IntPtr]::Zero
 $script:nextFollowSync = [datetime]::MinValue
@@ -2191,7 +2213,7 @@ $script:codexZoomFactor = 1.0
 $script:codexZoomFromUia = $false
 $script:codexSansFontSize = 16.0
 $script:codexFontScale = 1.0
-$script:codexFontFamilyStack = 'Segoe UI, Microsoft YaHei UI'
+$script:codexFontFamilyStack = 'Segoe UI, Microsoft YaHei, Microsoft YaHei UI'
 $script:lastAppearanceSig = ''
 $script:isDark = ($script:placement.theme -eq 'dark')
 $script:quotaAvailable = $false
@@ -2234,27 +2256,44 @@ function Apply-Theme([string]$themeName) {
         $res['PillActiveBgBrush']  = New-Brush '#3E414A'
         $res['BadgeBgBrush']       = New-Brush '#34363E'
         $res['BadgeTextBrush']     = New-Brush '#D1D5DB'
-        $res['SeparatorBrush']     = New-Brush '#242529'
-        $res['DragDotBrush']       = New-Brush '#71717A'
+        $res['SeparatorBrush']           = New-Brush '#242529'
+        $res['DragDotBrush']             = New-Brush '#71717A'
+        $res['SegmentTrackBrush']        = New-Brush '#17181C'
+        $res['SegmentActiveBgBrush']     = New-Brush '#31343D'
+        $res['SegmentActiveBorderBrush'] = New-Brush '#474B58'
+        $res['ToggleTrackOffBrush']      = New-Brush '#464954'
+        $res['ToggleTrackOnBrush']       = New-Brush '#3B82F6'
+        $res['AccentBrush']              = New-Brush '#60A5FA'
+        $res['StatusDotOnBrush']         = New-Brush '#4ADE80'
+        $res['StatusDotOffBrush']        = New-Brush '#6B7280'
     } else {
-        $res['CardBgBrush']        = New-Brush '#FFFFFF'
-        $res['CardBorderBrush']    = New-Brush '#E5E7EB'
-        $res['InsetBgBrush']       = New-Brush '#FAFAFB'
-        $res['InsetBorderBrush']   = New-Brush '#EBEDF0'
-        $res['DividerBrush']       = New-Brush '#F0F1F3'
-        $res['TrackBgBrush']       = New-Brush '#ECEDF0'
-        $res['PrimaryTextBrush']   = New-Brush '#111827'
-        $res['SecondaryTextBrush'] = New-Brush '#4B5563'
-        $res['MutedTextBrush']     = New-Brush '#6B7280'
-        $res['PillTextBrush']      = New-Brush '#5F6368'
-        $res['PillIdleBgBrush']    = New-Brush '#01FFFFFF'
-        $res['PillHoverBgBrush']   = New-Brush '#EFF1F4'
-        $res['PillActiveBgBrush']  = New-Brush '#E8EBEE'
-        $res['BadgeBgBrush']       = New-Brush '#F1F3F5'
-        $res['BadgeTextBrush']     = New-Brush '#4B5563'
-        $res['SeparatorBrush']     = New-Brush '#FFFFFF'
-        $res['DragDotBrush']       = New-Brush '#9CA3AF'
+        $res['CardBgBrush']              = New-Brush '#FFFFFF'
+        $res['CardBorderBrush']          = New-Brush '#E5E7EB'
+        $res['InsetBgBrush']             = New-Brush '#FAFAFB'
+        $res['InsetBorderBrush']         = New-Brush '#EBEDF0'
+        $res['DividerBrush']             = New-Brush '#F0F1F3'
+        $res['TrackBgBrush']             = New-Brush '#ECEDF0'
+        $res['PrimaryTextBrush']         = New-Brush '#111827'
+        $res['SecondaryTextBrush']       = New-Brush '#4B5563'
+        $res['MutedTextBrush']           = New-Brush '#6B7280'
+        $res['PillTextBrush']            = New-Brush '#5F6368'
+        $res['PillIdleBgBrush']          = New-Brush '#01FFFFFF'
+        $res['PillHoverBgBrush']         = New-Brush '#EFF1F4'
+        $res['PillActiveBgBrush']        = New-Brush '#E8EBEE'
+        $res['BadgeBgBrush']             = New-Brush '#F1F3F5'
+        $res['BadgeTextBrush']           = New-Brush '#4B5563'
+        $res['SeparatorBrush']           = New-Brush '#FFFFFF'
+        $res['DragDotBrush']             = New-Brush '#9CA3AF'
+        $res['SegmentTrackBrush']        = New-Brush '#EEF0F4'
+        $res['SegmentActiveBgBrush']     = New-Brush '#FFFFFF'
+        $res['SegmentActiveBorderBrush'] = New-Brush '#D8DCE3'
+        $res['ToggleTrackOffBrush']      = New-Brush '#D5D9E0'
+        $res['ToggleTrackOnBrush']       = New-Brush '#1F2328'
+        $res['AccentBrush']              = New-Brush '#2563EB'
+        $res['StatusDotOnBrush']         = New-Brush '#22C55E'
+        $res['StatusDotOffBrush']        = New-Brush '#9CA3AF'
     }
+    if ($null -ne $menu) { $menu.Resources = $window.Resources }
     $ctxRing.IsDark = $dark
     $speedIcon.IsDark = $dark
     $quotaIcon.IsDark = $dark
@@ -2334,7 +2373,7 @@ function Apply-CodexTypography($appearance) {
         }
     }
     $sansPx = [Math]::Max(11.0, [Math]::Min(24.0, $sansPx))
-    $defaultStack = 'Segoe UI, Microsoft YaHei UI'
+    $defaultStack = 'Segoe UI, Microsoft YaHei, Microsoft YaHei UI'
     $stack = if (-not [string]::IsNullOrWhiteSpace($customFont)) { $customFont + ', ' + $defaultStack } else { $defaultStack }
     $pillFs = [Math]::Round([Math]::Max(13.0, [Math]::Min(18.5, $sansPx * 0.94)), 1)
     $fontScale = [Math]::Round([Math]::Max(0.90, [Math]::Min(1.18, $sansPx / 15.5)), 3)
@@ -2351,6 +2390,7 @@ function Apply-CodexTypography($appearance) {
         $ff = New-Object Windows.Media.FontFamily $stack
         $window.FontFamily = $ff
         $ui.DetailsHost.FontFamily = $ff
+        if ($null -ne $menu) { $menu.FontFamily = $ff }
     } catch {}
     $chart.ChartFontFamily = $stack
     $ui.ContextPillText.FontSize = $pillFs
@@ -2364,7 +2404,8 @@ function Apply-EffectiveScale {
     $zoom = if ($script:placement.autoAnchor) { [double]$script:codexZoomFactor } else { 1.0 }
     $barScale = $baseScale * $zoom
     $cardZoom = 1.0 + ($zoom - 1.0) * 0.75
-    $cardScale = [Math]::Round([Math]::Max(0.82, [Math]::Min(1.30, $baseScale * $cardZoom * [double]$script:codexFontScale)), 3)
+    $rawCardScale = [Math]::Max(0.82, [Math]::Min(1.30, $baseScale * $cardZoom * [double]$script:codexFontScale))
+    $cardScale = [Math]::Round($rawCardScale * 8.0) / 8.0
     $script:currentScale = $barScale
     $script:cardScale = $cardScale
     $barTf = [Windows.Media.ScaleTransform]::new($barScale, $barScale)
@@ -2373,38 +2414,97 @@ function Apply-EffectiveScale {
     $ui.ContextCard.LayoutTransform = $cardTf
     $ui.StatsCard.LayoutTransform = $cardTf
     $ui.QuotaCard.LayoutTransform = $cardTf
+    $ui.SettingsCard.LayoutTransform = $cardTf
     $ui.DetailsPopup.VerticalOffset = 6.0 * $barScale
     Update-WindowSize
 }
 
-function Set-MonitorZoom([int]$percent) {
+function Sync-SettingsCardState {
+    if ($script:syncingSettingsUi) { return }
+    $script:syncingSettingsUi = $true
+    try {
+        $ui.BtnThemeLight.IsChecked = (-not $script:isDark)
+        $ui.BtnThemeDark.IsChecked  = $script:isDark
+        $sp = [int]$script:placement.scalePercent
+        $ui.BtnZoom100.IsChecked = ($sp -eq 100)
+        $ui.BtnZoom125.IsChecked = ($sp -eq 125)
+        $ui.BtnZoom150.IsChecked = ($sp -eq 150)
+        $autoAnchor = [bool]$script:placement.autoAnchor
+        $ui.ToggleAutoAnchor.IsChecked = $autoAnchor
+        $ui.BtnSettingsCenter.Visibility = if ($autoAnchor) { 'Collapsed' } else { 'Visible' }
+        $qm = [int]$script:placement.quotaRefreshMinutes
+        $ui.BtnQuota5.IsChecked  = ($qm -eq 5)
+        $ui.BtnQuota15.IsChecked = ($qm -eq 15)
+        $ui.BtnQuota30.IsChecked = ($qm -eq 30)
+        $ui.BtnQuota60.IsChecked = ($qm -eq 60)
+        $ui.BtnQuota0.IsChecked  = ($qm -eq 0)
+        $ui.LblSettingsQuotaHint.Text = L $(if ($qm -eq 0) { 'SettingsQuotaHintOff' } else { 'SettingsQuotaHintOn' })
+        $ui.QuotaStatusDot.Fill = $window.Resources[$(if ($qm -eq 0) { 'StatusDotOffBrush' } else { 'StatusDotOnBrush' })]
+        $ui.ToggleAutoStart.IsChecked = (Get-MonitorAutoStartEnabled)
+        if ($null -ne $script:autoAnchorItem) { $script:autoAnchorItem.IsChecked = $autoAnchor }
+        if ($null -ne $script:themeLightItem) { $script:themeLightItem.IsChecked = (-not $script:isDark) }
+        if ($null -ne $script:themeDarkItem)  { $script:themeDarkItem.IsChecked  = $script:isDark }
+        foreach ($zi in $script:zoomItems) { $zi.IsChecked = ([int]$zi.Tag -eq $sp) }
+        foreach ($qi in $script:quotaRefreshItems) { $qi.IsChecked = ([int]$qi.Tag -eq $qm) }
+        if ($null -ne $script:autoStartItem) { $script:autoStartItem.IsChecked = [bool]$ui.ToggleAutoStart.IsChecked }
+    } finally {
+        $script:syncingSettingsUi = $false
+    }
+}
+
+function Set-MonitorZoom([int]$percent, [bool]$keepOpen = $false) {
     if ($script:zoomSteps -notcontains $percent) { return }
-    $ui.DetailsPopup.IsOpen = $false
-    $script:activeTab = ''
+    if (-not $keepOpen) {
+        $ui.DetailsPopup.IsOpen = $false
+        $script:activeTab = ''
+    }
     $script:placement.scalePercent = $percent
     Apply-EffectiveScale
     foreach ($item in $script:zoomItems) { $item.IsChecked = ([int]$item.Tag -eq $percent) }
+    if ($keepOpen -and $ui.DetailsPopup.IsOpen) { Position-PopupForTab $script:activeTab }
 }
 
-# Build right-click context menu
+function New-StyledMenuItem([string]$header, [bool]$checkable = $false) {
+    $mi = New-Object Windows.Controls.MenuItem
+    $mi.Style = $window.Resources['ModernMenuItemStyle']
+    $mi.Header = $header
+    if ($checkable) { $mi.IsCheckable = $true }
+    return $mi
+}
+
+function New-StyledSeparator {
+    $sep = New-Object Windows.Controls.Separator
+    $sep.Style = $window.Resources['ModernMenuSeparatorStyle']
+    return $sep
+}
+
+# Build modern rounded right-click context menu
 $menu = New-Object Windows.Controls.ContextMenu
+$menu.Style = $window.Resources['ModernContextMenuStyle']
+$menu.Resources = $window.Resources
 $menu.FontSize = 13.0
 
-$script:autoAnchorItem = New-Object Windows.Controls.MenuItem
-$script:autoAnchorItem.Header = L 'MenuAutoAnchor'
-$script:autoAnchorItem.IsCheckable = $true
+$openSettingsItem = New-StyledMenuItem (L 'MenuOpenSettings')
+$openSettingsItem.Add_Click({
+    Open-Tab 'settings'
+})
+[void]$menu.Items.Add($openSettingsItem)
+
+[void]$menu.Items.Add((New-StyledSeparator))
+
+$script:autoAnchorItem = New-StyledMenuItem (L 'MenuAutoAnchor') $true
 $script:autoAnchorItem.IsChecked = [bool]$script:placement.autoAnchor
 $script:autoAnchorItem.Add_Click({
     $script:placement.autoAnchor = [bool]$script:autoAnchorItem.IsChecked
     Update-DragHandleVisibility
     Apply-EffectiveScale
     Save-MonitorPlacement
+    Sync-SettingsCardState
     if (-not $RenderPreview) { Follow-Owner }
 })
 [void]$menu.Items.Add($script:autoAnchorItem)
 
-$centerAction = New-Object Windows.Controls.MenuItem
-$centerAction.Header = L 'MenuCenter'
+$centerAction = New-StyledMenuItem (L 'MenuCenter')
 $centerAction.Add_Click({
     $ui.DetailsPopup.IsOpen = $false
     $script:activeTab = ''
@@ -2414,42 +2514,40 @@ $centerAction.Add_Click({
     Update-DragHandleVisibility
     Apply-EffectiveScale
     Save-MonitorPlacement
+    Sync-SettingsCardState
     if (-not $RenderPreview) { Follow-Owner }
 })
 [void]$menu.Items.Add($centerAction)
 
-[void]$menu.Items.Add((New-Object Windows.Controls.Separator))
+[void]$menu.Items.Add((New-StyledSeparator))
 
-$script:themeLightItem = New-Object Windows.Controls.MenuItem
-$script:themeLightItem.Header = L 'MenuThemeLight'
-$script:themeLightItem.IsCheckable = $true
+$script:themeLightItem = New-StyledMenuItem (L 'MenuThemeLight') $true
 $script:themeLightItem.Add_Click({
     Apply-Theme 'light'
     Save-MonitorPlacement
+    Sync-SettingsCardState
 })
 [void]$menu.Items.Add($script:themeLightItem)
 
-$script:themeDarkItem = New-Object Windows.Controls.MenuItem
-$script:themeDarkItem.Header = L 'MenuThemeDark'
-$script:themeDarkItem.IsCheckable = $true
+$script:themeDarkItem = New-StyledMenuItem (L 'MenuThemeDark') $true
 $script:themeDarkItem.Add_Click({
     Apply-Theme 'dark'
     Save-MonitorPlacement
+    Sync-SettingsCardState
 })
 [void]$menu.Items.Add($script:themeDarkItem)
 
-[void]$menu.Items.Add((New-Object Windows.Controls.Separator))
+[void]$menu.Items.Add((New-StyledSeparator))
 
 $script:zoomItems = @()
 foreach ($step in $script:zoomSteps) {
-    $item = New-Object Windows.Controls.MenuItem
+    $item = New-StyledMenuItem ((L 'MenuZoom') -f $step) $true
     $item.Tag = $step
-    $item.Header = (L 'MenuZoom') -f $step
-    $item.IsCheckable = $true
     $item.Add_Click({
         param($sender, $eventArgs)
         Set-MonitorZoom ([int]$sender.Tag)
         Save-MonitorPlacement
+        Sync-SettingsCardState
         if (-not $RenderPreview) { Follow-Owner }
     })
     $script:zoomItems += $item
@@ -2459,6 +2557,8 @@ foreach ($step in $script:zoomSteps) {
 function Set-QuotaRefreshVisual([bool]$spinning) {
     $ui.QuotaRefreshButton.IsEnabled = (-not $spinning)
     $ui.QuotaRefreshButton.ToolTip = L $(if ($spinning) { 'QuotaRefreshing' } else { 'QuotaRefresh' })
+    $ui.BtnSettingsRefreshNow.IsEnabled = (-not $spinning)
+    $ui.LblSettingsRefreshNow.Text = L $(if ($spinning) { 'QuotaRefreshing' } else { 'SettingsRefreshNow' })
     if ($spinning -and -not $script:quotaSpinActive) {
         $script:quotaSpinActive = $true
         if (-not $RenderPreview) {
@@ -2502,25 +2602,23 @@ function Request-QuotaRefresh {
     } catch {}
 }
 
-[void]$menu.Items.Add((New-Object Windows.Controls.Separator))
+[void]$menu.Items.Add((New-StyledSeparator))
 
-$quotaRefreshNowItem = New-Object Windows.Controls.MenuItem
-$quotaRefreshNowItem.Header = L 'MenuQuotaRefreshNow'
+$quotaRefreshNowItem = New-StyledMenuItem (L 'MenuQuotaRefreshNow')
 $quotaRefreshNowItem.Add_Click({ Request-QuotaRefresh })
 [void]$menu.Items.Add($quotaRefreshNowItem)
 
-$quotaAutoMenu = New-Object Windows.Controls.MenuItem
-$quotaAutoMenu.Header = L 'MenuQuotaAutoRefresh'
+$quotaAutoMenu = New-StyledMenuItem (L 'MenuQuotaAutoRefresh')
 $script:quotaRefreshItems = @()
 foreach ($opt in @(
-    @{ mins = 60;  key = 'MenuQuotaEvery1h' },
-    @{ mins = 120; key = 'MenuQuotaEvery2h' },
-    @{ mins = 0;   key = 'MenuQuotaOff' }
+    @{ mins = 5;  key = 'MenuQuotaEvery5m' },
+    @{ mins = 15; key = 'MenuQuotaEvery15m' },
+    @{ mins = 30; key = 'MenuQuotaEvery30m' },
+    @{ mins = 60; key = 'MenuQuotaEvery1h' },
+    @{ mins = 0;  key = 'MenuQuotaOff' }
 )) {
-    $qItem = New-Object Windows.Controls.MenuItem
+    $qItem = New-StyledMenuItem (L $opt.key) $true
     $qItem.Tag = $opt.mins
-    $qItem.Header = L $opt.key
-    $qItem.IsCheckable = $true
     $qItem.IsChecked = ([int]$script:placement.quotaRefreshMinutes -eq $opt.mins)
     $qItem.Add_Click({
         param($sender, $eventArgs)
@@ -2528,29 +2626,29 @@ foreach ($opt in @(
         $script:placement.quotaRefreshMinutes = $chosen
         foreach ($qi in $script:quotaRefreshItems) { $qi.IsChecked = ([int]$qi.Tag -eq $chosen) }
         Save-MonitorPlacement
+        Sync-SettingsCardState
     })
     $script:quotaRefreshItems += $qItem
     [void]$quotaAutoMenu.Items.Add($qItem)
 }
 [void]$menu.Items.Add($quotaAutoMenu)
 
-[void]$menu.Items.Add((New-Object Windows.Controls.Separator))
+[void]$menu.Items.Add((New-StyledSeparator))
 
-$script:autoStartItem = New-Object Windows.Controls.MenuItem
-$script:autoStartItem.Header = L 'MenuAutoStart'
-$script:autoStartItem.IsCheckable = $true
+$script:autoStartItem = New-StyledMenuItem (L 'MenuAutoStart') $true
 $script:autoStartItem.IsChecked = (Get-MonitorAutoStartEnabled)
 $script:autoStartItem.Add_Click({
     Set-MonitorAutoStart ([bool]$script:autoStartItem.IsChecked)
     $script:autoStartItem.IsChecked = (Get-MonitorAutoStartEnabled)
+    Sync-SettingsCardState
 })
 [void]$menu.Items.Add($script:autoStartItem)
 
 $ui.BarHost.ContextMenu = $menu
 $menu.Add_Opened({
     Close-DetailsPopup
-    $script:autoStartItem.IsChecked = (Get-MonitorAutoStartEnabled)
-    foreach ($qi in $script:quotaRefreshItems) { $qi.IsChecked = ([int]$qi.Tag -eq [int]$script:placement.quotaRefreshMinutes) }
+    $menu.Resources = $window.Resources
+    Sync-SettingsCardState
 })
 
 # Formatters
@@ -2687,22 +2785,25 @@ function Update-ChartFooter([int]$sampleIdx) {
 $chart.OnHoverChanged = [Action[int]]{ param($idx) Update-ChartFooter $idx }
 
 function Position-PopupForTab([string]$tab) {
-    $cardWidth = if ($tab -eq 'quota') { 300.0 } else { 340.0 }
+    $cardWidth = if ($tab -eq 'quota' -or $tab -eq 'settings') { 300.0 } else { 340.0 }
     $cScale = [double]$script:cardScale
-    $popupOuterW = ($cardWidth + 28.0) * $cScale
+    $popupOuterW = $cardWidth * $cScale + 28.0
     $targetBtn = switch ($tab) {
-        'stats' { $ui.SpeedButton }
-        'quota' { $ui.QuotaButton }
-        default { $ui.ContextButton }
+        'stats'    { $ui.SpeedButton }
+        'quota'    { $ui.QuotaButton }
+        'settings' { $ui.QuotaButton }
+        default    { $ui.ContextButton }
     }
-    $btnOffsetX = 0.0
+    $btnRightX = 0.0
     try {
         if ($targetBtn.IsVisible -and $ui.BarHost.IsVisible) {
-            $pt = $targetBtn.TranslatePoint((New-Object Windows.Point(0, 0)), $ui.BarHost)
-            $btnOffsetX = $pt.X
+            if ($targetBtn.ActualWidth -le 0) { $ui.BarHost.UpdateLayout() }
+            $ptRight = $targetBtn.TranslatePoint((New-Object Windows.Point($targetBtn.ActualWidth, 0)), $ui.BarHost)
+            $btnRightX = $ptRight.X
         }
     } catch {}
-    $offset = $btnOffsetX - 14.0 * $cScale
+    # Align card right edge flush with clicked pill right edge (opens leftward, matching Antigravity)
+    $offset = $btnRightX - ($cardWidth * $cScale + 14.0)
     if ($null -ne $script:ownerBounds -and -not $RenderPreview) {
         $absLeft = $window.Left + $offset
         $minLeft = [double]$script:ownerBounds.left + 4.0
@@ -2717,10 +2818,12 @@ function Position-PopupForTab([string]$tab) {
 }
 
 function Open-Tab([string]$tab) {
-    $ui.ContextCard.Visibility = if ($tab -eq 'context') { 'Visible' } else { 'Collapsed' }
-    $ui.StatsCard.Visibility   = if ($tab -eq 'stats')   { 'Visible' } else { 'Collapsed' }
-    $ui.QuotaCard.Visibility   = if ($tab -eq 'quota')   { 'Visible' } else { 'Collapsed' }
+    $ui.ContextCard.Visibility  = if ($tab -eq 'context')  { 'Visible' } else { 'Collapsed' }
+    $ui.StatsCard.Visibility    = if ($tab -eq 'stats')    { 'Visible' } else { 'Collapsed' }
+    $ui.QuotaCard.Visibility    = if ($tab -eq 'quota')    { 'Visible' } else { 'Collapsed' }
+    $ui.SettingsCard.Visibility = if ($tab -eq 'settings') { 'Visible' } else { 'Collapsed' }
     $script:activeTab = $tab
+    if ($tab -eq 'settings') { Sync-SettingsCardState }
     Position-PopupForTab $tab
     $ui.DetailsPopup.IsOpen = $true
     if ($tab -eq 'stats') {
@@ -3605,21 +3708,25 @@ if ($RenderPreview) {
     Set-BarLayoutMode 'full'
 
     # Each card rendered with outer shadow margin intact
+    Sync-SettingsCardState
     foreach ($entry in @(
-        @{ name = 'context'; el = $ui.ContextCard },
-        @{ name = 'stats';   el = $ui.StatsCard },
-        @{ name = 'quota';   el = $ui.QuotaCard }
+        @{ name = 'context';  el = $ui.ContextCard },
+        @{ name = 'stats';    el = $ui.StatsCard },
+        @{ name = 'quota';    el = $ui.QuotaCard },
+        @{ name = 'settings'; el = $ui.SettingsCard }
     )) {
-        $ui.ContextCard.Visibility = if ($entry.name -eq 'context') { 'Visible' } else { 'Collapsed' }
-        $ui.StatsCard.Visibility   = if ($entry.name -eq 'stats')   { 'Visible' } else { 'Collapsed' }
-        $ui.QuotaCard.Visibility   = if ($entry.name -eq 'quota')   { 'Visible' } else { 'Collapsed' }
+        $ui.ContextCard.Visibility  = if ($entry.name -eq 'context')  { 'Visible' } else { 'Collapsed' }
+        $ui.StatsCard.Visibility    = if ($entry.name -eq 'stats')    { 'Visible' } else { 'Collapsed' }
+        $ui.QuotaCard.Visibility    = if ($entry.name -eq 'quota')    { 'Visible' } else { 'Collapsed' }
+        $ui.SettingsCard.Visibility = if ($entry.name -eq 'settings') { 'Visible' } else { 'Collapsed' }
         Render-ElementToPng $ui.DetailsHost (Join-Path $PreviewOutput ('preview-' + $entry.name + '.png')) 0.0
     }
 
     # Interactive hover state preview for Stats card
-    $ui.ContextCard.Visibility = 'Collapsed'
-    $ui.StatsCard.Visibility   = 'Visible'
-    $ui.QuotaCard.Visibility   = 'Collapsed'
+    $ui.ContextCard.Visibility  = 'Collapsed'
+    $ui.StatsCard.Visibility    = 'Visible'
+    $ui.QuotaCard.Visibility    = 'Collapsed'
+    $ui.SettingsCard.Visibility = 'Collapsed'
     $hoverIdx = [Math]::Max(0, $script:recentSamples.Count - 4)
     $chart.SetHoverIndexForPreview($hoverIdx)
     Update-ChartFooter $hoverIdx
@@ -3700,11 +3807,96 @@ $script:popupWatchTimer.Add_Tick({
 $window.Add_PreviewKeyDown({
     if ($_.Key -eq 'Escape') { Close-DetailsPopup; $_.Handled = $true }
 })
-foreach ($card in @($ui.ContextCard, $ui.StatsCard, $ui.QuotaCard)) {
+foreach ($card in @($ui.ContextCard, $ui.StatsCard, $ui.QuotaCard, $ui.SettingsCard)) {
     $card.Add_PreviewKeyDown({
         if ($_.Key -eq 'Escape') { Close-DetailsPopup; $_.Handled = $true }
     })
 }
+
+# Wire SettingsCard entry, back button, and controls
+$ui.QuotaSettingsButton.Add_Click({ Open-Tab 'settings' })
+$ui.SettingsBackButton.Add_Click({ Open-Tab 'quota' })
+
+$ui.BtnThemeLight.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    Apply-Theme 'light'
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+})
+$ui.BtnThemeDark.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    Apply-Theme 'dark'
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+})
+
+$ui.BtnZoom100.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    Set-MonitorZoom 100 $true
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+    if (-not $RenderPreview) { Follow-Owner }
+})
+$ui.BtnZoom125.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    Set-MonitorZoom 125 $true
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+    if (-not $RenderPreview) { Follow-Owner }
+})
+$ui.BtnZoom150.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    Set-MonitorZoom 150 $true
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+    if (-not $RenderPreview) { Follow-Owner }
+})
+
+$ui.ToggleAutoAnchor.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    $script:placement.autoAnchor = [bool]$ui.ToggleAutoAnchor.IsChecked
+    Update-DragHandleVisibility
+    Apply-EffectiveScale
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+    if (-not $RenderPreview) { Follow-Owner }
+})
+
+$ui.BtnSettingsCenter.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    $script:placement.autoAnchor = $false
+    $script:placement.leftRatio = 0.5
+    Update-DragHandleVisibility
+    Apply-EffectiveScale
+    Save-MonitorPlacement
+    Sync-SettingsCardState
+    if (-not $RenderPreview) { Follow-Owner }
+})
+
+$ui.BtnSettingsRefreshNow.Add_Click({ Request-QuotaRefresh })
+
+foreach ($qPair in @(
+    @{ btn = $ui.BtnQuota5;  mins = 5 },
+    @{ btn = $ui.BtnQuota15; mins = 15 },
+    @{ btn = $ui.BtnQuota30; mins = 30 },
+    @{ btn = $ui.BtnQuota60; mins = 60 },
+    @{ btn = $ui.BtnQuota0;  mins = 0 }
+)) {
+    $qPair.btn.Tag = $qPair.mins
+    $qPair.btn.Add_Click({
+        param($sender, $eventArgs)
+        if ($script:syncingSettingsUi) { return }
+        $script:placement.quotaRefreshMinutes = [int]$sender.Tag
+        Save-MonitorPlacement
+        Sync-SettingsCardState
+    })
+}
+
+$ui.ToggleAutoStart.Add_Click({
+    if ($script:syncingSettingsUi) { return }
+    Set-MonitorAutoStart ([bool]$ui.ToggleAutoStart.IsChecked)
+    Sync-SettingsCardState
+})
 
 # Wire expandable context category rows
 $expandBindings = @(

@@ -1010,7 +1010,7 @@ class RuntimeConfigReader:
         self.placement_path = self.runtime_dir / "placement.json"
         self.settings_path = self.runtime_dir / "settings.json"
         self.last_sig = None
-        self.cached = (60, None)
+        self.cached = (15, None)
         self.next_check = 0.0
 
     def _file_sig(self, path):
@@ -1036,7 +1036,7 @@ class RuntimeConfigReader:
             return None
         if num == 0:
             return 0
-        return int(max(15, min(1440, round(num))))
+        return int(max(5, min(1440, round(num))))
 
     def poll(self):
         now = time.monotonic()
@@ -1053,7 +1053,7 @@ class RuntimeConfigReader:
         if mins is None:
             mins = self._normalize_minutes(settings.get("quotaRefreshMinutes"))
         if mins is None:
-            mins = 60
+            mins = 15
         codex_exe = settings.get("codexExe")
         if not isinstance(codex_exe, str) or not codex_exe.strip():
             codex_exe = None

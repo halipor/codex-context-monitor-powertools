@@ -3,7 +3,7 @@
  Title="Codex Context Monitor" Width="320" Height="32" WindowStyle="None"
  ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
  Topmost="False" ShowInTaskbar="False" ShowActivated="False"
- FontFamily="Segoe UI, Microsoft YaHei UI"
+ FontFamily="Segoe UI, Microsoft YaHei, Microsoft YaHei UI"
  Typography.NumeralAlignment="Tabular" UseLayoutRounding="True" SnapsToDevicePixels="True"
  TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale">
  <Window.Resources>
@@ -26,6 +26,14 @@
   <SolidColorBrush x:Key="SeparatorBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="DragDotBrush" Color="#9CA3AF"/>
   <SolidColorBrush x:Key="BarBgBrush" Color="Transparent"/>
+  <SolidColorBrush x:Key="SegmentTrackBrush" Color="#EEF0F4"/>
+  <SolidColorBrush x:Key="SegmentActiveBgBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SegmentActiveBorderBrush" Color="#D8DCE3"/>
+  <SolidColorBrush x:Key="ToggleTrackOffBrush" Color="#D5D9E0"/>
+  <SolidColorBrush x:Key="ToggleTrackOnBrush" Color="#1F2328"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#2563EB"/>
+  <SolidColorBrush x:Key="StatusDotOnBrush" Color="#22C55E"/>
+  <SolidColorBrush x:Key="StatusDotOffBrush" Color="#9CA3AF"/>
 
   <!-- Pill button style -->
   <Style x:Key="PillButtonStyle" TargetType="Button">
@@ -130,6 +138,229 @@
     </Setter.Value>
    </Setter>
   </Style>
+
+  <!-- Subtle chip button (matches Plus / Streaming badge vocabulary) -->
+  <Style x:Key="SubtleChipButtonStyle" TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource BadgeBgBrush}"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="7,3"/>
+   <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PillHoverBgBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+       </Trigger>
+       <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PillActiveBgBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+
+  <!-- Segmented control option -->
+  <Style x:Key="SegmentButtonStyle" TargetType="RadioButton">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="6,4"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="RadioButton">
+      <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+       </Trigger>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SegmentActiveBgBrush}"/>
+        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SegmentActiveBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+
+  <!-- Modern pill toggle switch (exact even 36x20 track + 2px padding + 16x16 thumb) -->
+  <Style x:Key="ToggleSwitchStyle" TargetType="ToggleButton">
+   <Setter Property="Width" Value="38"/>
+   <Setter Property="Height" Value="22"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="FocusRing" Width="38" Height="22" CornerRadius="11"
+              BorderBrush="Transparent" BorderThickness="1" Padding="0">
+       <Border x:Name="Track" Width="36" Height="20" CornerRadius="10" Padding="2"
+               Background="{DynamicResource ToggleTrackOffBrush}"
+               HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border x:Name="Thumb" Width="16" Height="16" CornerRadius="8" Background="#FFFFFF"
+                HorizontalAlignment="Left" VerticalAlignment="Center" SnapsToDevicePixels="False">
+         <Border.Effect>
+          <DropShadowEffect Color="#000000" BlurRadius="2" ShadowDepth="0" Opacity="0.14"/>
+         </Border.Effect>
+        </Border>
+       </Border>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Track" Property="Background" Value="{DynamicResource ToggleTrackOnBrush}"/>
+        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Track" Property="Opacity" Value="0.55"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+
+  <!-- Modern rounded ContextMenu shell (shadow on sibling layer so text stays ClearType-crisp) -->
+  <Style x:Key="ModernContextMenuStyle" TargetType="ContextMenu">
+   <Setter Property="SnapsToDevicePixels" Value="True"/>
+   <Setter Property="OverridesDefaultStyle" Value="True"/>
+   <Setter Property="HasDropShadow" Value="False"/>
+   <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ContextMenu">
+      <Grid Margin="10">
+       <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12">
+        <Border.Effect>
+         <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.14"/>
+        </Border.Effect>
+       </Border>
+       <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+               BorderThickness="1" CornerRadius="12" Padding="5"
+               TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Auto" RenderOptions.ClearTypeHint="Enabled">
+        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+       </Border>
+      </Grid>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+
+  <!-- Modern rounded MenuItem with vector checkmark & submenu chevron -->
+  <Style x:Key="ModernMenuItemStyle" TargetType="MenuItem">
+   <Setter Property="OverridesDefaultStyle" Value="True"/>
+   <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="MenuItem">
+      <Grid>
+       <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="8,6" MinWidth="188">
+        <Grid>
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="18"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+         </Grid.ColumnDefinitions>
+         <Viewbox x:Name="CheckBoxHost" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed">
+          <Canvas Width="24" Height="24">
+           <Path Data="M 4 12 L 9.5 17.5 L 20 6.5" Stroke="{DynamicResource PrimaryTextBrush}"
+                 StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+          </Canvas>
+         </Viewbox>
+         <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+         <Viewbox x:Name="SubArrow" Grid.Column="2" Width="12" Height="12" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+          <Canvas Width="24" Height="24">
+           <Path Data="M 9 6 L 15 12 L 9 18" Stroke="{DynamicResource MutedTextBrush}"
+                 StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+          </Canvas>
+         </Viewbox>
+        </Grid>
+       </Border>
+       <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" VerticalOffset="-5"
+              AllowsTransparency="True" Focusable="False" IsOpen="{TemplateBinding IsSubmenuOpen}" PopupAnimation="Fade">
+        <Grid Margin="10">
+         <Border Background="{DynamicResource CardBgBrush}" CornerRadius="12">
+          <Border.Effect>
+           <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.14"/>
+          </Border.Effect>
+         </Border>
+         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+                 BorderThickness="1" CornerRadius="12" Padding="5"
+                 TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Auto" RenderOptions.ClearTypeHint="Enabled">
+          <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+         </Border>
+        </Grid>
+       </Popup>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="CheckBoxHost" Property="Visibility" Value="Visible"/>
+       </Trigger>
+       <Trigger Property="Role" Value="SubmenuHeader">
+        <Setter TargetName="SubArrow" Property="Visibility" Value="Visible"/>
+       </Trigger>
+       <Trigger Property="IsHighlighted" Value="True">
+        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PillHoverBgBrush}"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Bd" Property="Opacity" Value="0.5"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+
+  <!-- Modern subtle menu separator -->
+  <Style x:Key="ModernMenuSeparatorStyle" TargetType="Separator">
+   <Setter Property="OverridesDefaultStyle" Value="True"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Separator">
+      <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="8,4"/>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
  </Window.Resources>
 
  <Grid Background="Transparent">
@@ -177,13 +408,16 @@
    <Grid Name="DetailsHost" Background="Transparent">
 
     <!-- ==================== Card 1: Context Window Breakdown ==================== -->
-    <Border Name="ContextCard" Width="340" Margin="14" Visibility="Collapsed"
-            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-            BorderThickness="1" CornerRadius="14" Padding="18,16">
-     <Border.Effect>
-      <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
-     </Border.Effect>
-     <StackPanel>
+    <Grid Name="ContextCard" Width="340" Margin="14" Visibility="Collapsed">
+     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="14">
+      <Border.Effect>
+       <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
+      </Border.Effect>
+     </Border>
+     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+             BorderThickness="1" CornerRadius="14" Padding="18,16"
+             TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Auto" RenderOptions.ClearTypeHint="Enabled">
+      <StackPanel>
       <TextBlock Name="LblContextWindow" Text="上下文窗口" FontSize="12.5"
                  Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
       <Grid Margin="0,0,0,10">
@@ -396,16 +630,20 @@
        </ItemsControl>
       </StackPanel>
      </StackPanel>
-    </Border>
+     </Border>
+    </Grid>
 
     <!-- ==================== Card 2: Session Stats & Throughput ==================== -->
-    <Border Name="StatsCard" Width="340" Margin="14" Visibility="Collapsed"
-            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-            BorderThickness="1" CornerRadius="14" Padding="18,16">
-     <Border.Effect>
-      <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
-     </Border.Effect>
-     <StackPanel>
+    <Grid Name="StatsCard" Width="340" Margin="14" Visibility="Collapsed">
+     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="14">
+      <Border.Effect>
+       <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
+      </Border.Effect>
+     </Border>
+     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+             BorderThickness="1" CornerRadius="14" Padding="18,16"
+             TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Auto" RenderOptions.ClearTypeHint="Enabled">
+      <StackPanel>
       <TextBlock Name="LblSessionStats" Text="会话统计" FontSize="12.5"
                  Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
 
@@ -530,16 +768,20 @@
        <TextBlock Name="ValTtft" Grid.Column="1" Text="—" FontSize="13.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
       </Grid>
      </StackPanel>
-    </Border>
+     </Border>
+    </Grid>
 
     <!-- ==================== Card 3: Quota & Rate Limits ==================== -->
-    <Border Name="QuotaCard" Width="300" Margin="14" Visibility="Collapsed"
-            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-            BorderThickness="1" CornerRadius="14" Padding="18,16">
-     <Border.Effect>
-      <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
-     </Border.Effect>
-     <StackPanel>
+    <Grid Name="QuotaCard" Width="300" Margin="14" Visibility="Collapsed">
+     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="14">
+      <Border.Effect>
+       <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
+      </Border.Effect>
+     </Border>
+     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+             BorderThickness="1" CornerRadius="14" Padding="18,16"
+             TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Auto" RenderOptions.ClearTypeHint="Enabled">
+      <StackPanel>
       <Grid Margin="0,0,0,12">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <TextBlock Name="LblQuotaTitle" Text="账户额度与限流" FontSize="12.5" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
@@ -595,9 +837,189 @@
        <TextBlock Name="LblCredits" Text="额外点数" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
        <TextBlock Name="ValCredits" Grid.Column="1" Text="—" FontSize="12.5" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}"/>
       </Grid>
-      <TextBlock Name="ValQuotaUpdated" Text="—" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}"/>
+      <Grid Margin="0,4,0,0">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <TextBlock Name="ValQuotaUpdated" Text="—" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+       <Button Name="QuotaSettingsButton" Grid.Column="1" Style="{StaticResource SubtleChipButtonStyle}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="打开偏好设置">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+         <Viewbox Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center">
+          <Canvas Width="24" Height="24">
+           <Path Data="M 3 8 H 12.2 M 17.8 8 H 21 M 17.8 8 A 2.8 2.8 0 1 1 12.2 8 A 2.8 2.8 0 1 1 17.8 8 M 3 16 H 6.2 M 11.8 16 H 21 M 11.8 16 A 2.8 2.8 0 1 1 6.2 16 A 2.8 2.8 0 1 1 11.8 16"
+                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                 StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+          </Canvas>
+         </Viewbox>
+         <TextBlock Name="LblQuotaSettings" Text="设置" FontSize="11.5" Margin="4,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+       </Button>
+      </Grid>
      </StackPanel>
-    </Border>
+     </Border>
+    </Grid>
+
+    <!-- ==================== Card 4: Preferences (Settings) ==================== -->
+    <Grid Name="SettingsCard" Width="300" Margin="14" Visibility="Collapsed">
+     <Border Background="{DynamicResource CardBgBrush}" CornerRadius="14">
+      <Border.Effect>
+       <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.14"/>
+      </Border.Effect>
+     </Border>
+     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+             BorderThickness="1" CornerRadius="14" Padding="18,16"
+             TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Auto" RenderOptions.ClearTypeHint="Enabled">
+      <StackPanel>
+       <!-- Header: Back + Title -->
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,14" VerticalAlignment="Center">
+        <Button Name="SettingsBackButton" Style="{StaticResource IconGhostButtonStyle}" Margin="-4,0,0,0" VerticalAlignment="Center" ToolTip="返回额度详情">
+         <Viewbox Width="13" Height="13" Stretch="Uniform">
+          <Canvas Width="24" Height="24">
+           <Path Data="M 15 18 L 9 12 L 15 6"
+                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                 StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+          </Canvas>
+         </Viewbox>
+        </Button>
+        <TextBlock Name="LblSettingsTitle" Text="偏好设置" FontSize="13.5" Foreground="{DynamicResource PrimaryTextBrush}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+       </StackPanel>
+
+       <!-- Theme (recessed tactile segmented control with Lucide Sun / Moon) -->
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Name="LblSettingsTheme" Text="外观主题" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+        <Border Grid.Column="1" Background="{DynamicResource SegmentTrackBrush}" CornerRadius="8" Padding="3">
+         <UniformGrid Columns="2" MinWidth="124">
+          <RadioButton Name="BtnThemeLight" GroupName="ThemeSeg" Style="{StaticResource SegmentButtonStyle}" Padding="7,4">
+           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Viewbox Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center">
+             <Canvas Width="24" Height="24">
+              <Path Data="M 12 8 A 4 4 0 1 1 11.99 8 M 12 2 V 4.5 M 12 19.5 V 22 M 4.9 4.9 L 6.7 6.7 M 17.3 17.3 L 19.1 19.1 M 2 12 H 4.5 M 19.5 12 H 22 M 4.9 19.1 L 6.7 17.3 M 17.3 6.7 L 19.1 4.9"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                    StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+             </Canvas>
+            </Viewbox>
+            <TextBlock Name="LblThemeLight" Text="浅色" FontSize="12" VerticalAlignment="Center"/>
+           </StackPanel>
+          </RadioButton>
+          <RadioButton Name="BtnThemeDark" GroupName="ThemeSeg" Style="{StaticResource SegmentButtonStyle}" Padding="7,4">
+           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Viewbox Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center">
+             <Canvas Width="24" Height="24">
+              <Path Data="M 20.5 14.5 A 8.5 8.5 0 0 1 9.5 3.5 A 8.5 8.5 0 1 0 20.5 14.5 Z"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                    StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+             </Canvas>
+            </Viewbox>
+            <TextBlock Name="LblThemeDark" Text="深色" FontSize="12" VerticalAlignment="Center"/>
+           </StackPanel>
+          </RadioButton>
+         </UniformGrid>
+        </Border>
+       </Grid>
+
+       <!-- Scale -->
+       <Grid Margin="0,10,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Name="LblSettingsZoom" Text="界面缩放" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+        <Border Grid.Column="1" Background="{DynamicResource SegmentTrackBrush}" CornerRadius="8" Padding="3">
+         <UniformGrid Columns="3" MinWidth="156">
+          <RadioButton Name="BtnZoom100" GroupName="ZoomSeg" Style="{StaticResource SegmentButtonStyle}" Content="100%"/>
+          <RadioButton Name="BtnZoom125" GroupName="ZoomSeg" Style="{StaticResource SegmentButtonStyle}" Content="125%"/>
+          <RadioButton Name="BtnZoom150" GroupName="ZoomSeg" Style="{StaticResource SegmentButtonStyle}" Content="150%"/>
+         </UniformGrid>
+        </Border>
+       </Grid>
+
+       <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,14,0,12"/>
+
+       <!-- Auto-dock toggle + conditional center button -->
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+         <TextBlock Name="LblSettingsAutoAnchor" Text="自动贴靠输入框右侧" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+         <TextBlock Name="LblSettingsAutoAnchorSub" Text="关闭后可自由拖动或水平居中" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ToggleButton Name="ToggleAutoAnchor" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"/>
+       </Grid>
+       <Button Name="BtnSettingsCenter" Style="{StaticResource SubtleChipButtonStyle}" HorizontalAlignment="Stretch"
+               HorizontalContentAlignment="Center" Padding="8,5" Margin="0,9,0,0" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+         <Viewbox Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center">
+          <Canvas Width="24" Height="24">
+           <Path Data="M 12 3 V 21 M 3 12 H 8 M 16 12 H 21 M 6 9 L 8.5 12 L 6 15 M 18 9 L 15.5 12 L 18 15"
+                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                 StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+          </Canvas>
+         </Viewbox>
+         <TextBlock Name="LblSettingsCenter" Text="水平居中悬浮条" FontSize="12" VerticalAlignment="Center"/>
+        </StackPanel>
+       </Button>
+
+       <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12,0,12"/>
+
+       <!-- Idle quota refresh -->
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Name="LblSettingsQuotaRefresh" Text="额度空闲自动刷新" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+        <Button Name="BtnSettingsRefreshNow" Grid.Column="1" Style="{StaticResource SubtleChipButtonStyle}" VerticalAlignment="Center">
+         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Viewbox Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center">
+           <Canvas Width="24" Height="24">
+            <Path Data="M 3 12 A 9 9 0 0 1 18 5.3 L 21 8 M 21 3 V 8 H 16 M 21 12 A 9 9 0 0 1 6 18.7 L 3 16 M 3 21 V 16 H 8"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+           </Canvas>
+          </Viewbox>
+          <TextBlock Name="LblSettingsRefreshNow" Text="立即刷新" FontSize="11.5" VerticalAlignment="Center"/>
+         </StackPanel>
+        </Button>
+       </Grid>
+       <Border Background="{DynamicResource SegmentTrackBrush}" CornerRadius="8" Padding="3" Margin="0,8,0,7">
+        <UniformGrid Columns="5">
+         <RadioButton Name="BtnQuota5" GroupName="QuotaSeg" Style="{StaticResource SegmentButtonStyle}" Padding="2,4" Content="5分"/>
+         <RadioButton Name="BtnQuota15" GroupName="QuotaSeg" Style="{StaticResource SegmentButtonStyle}" Padding="2,4" Content="15分"/>
+         <RadioButton Name="BtnQuota30" GroupName="QuotaSeg" Style="{StaticResource SegmentButtonStyle}" Padding="2,4" Content="30分"/>
+         <RadioButton Name="BtnQuota60" GroupName="QuotaSeg" Style="{StaticResource SegmentButtonStyle}" Padding="2,4" Content="1时"/>
+         <RadioButton Name="BtnQuota0" GroupName="QuotaSeg" Style="{StaticResource SegmentButtonStyle}" Padding="2,4" Content="关闭"/>
+        </UniformGrid>
+       </Border>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Ellipse Name="QuotaStatusDot" Width="6" Height="6" Fill="{DynamicResource StatusDotOnBrush}"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1,5,0,0"/>
+        <TextBlock Name="LblSettingsQuotaHint" Grid.Column="1" Text="空闲时通过官方本地接口静默同步（0 Token，应对全局重置）"
+                   FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap"/>
+       </Grid>
+
+       <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12,0,12"/>
+
+       <!-- Auto-start toggle -->
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+         <TextBlock Name="LblSettingsAutoStart" Text="开机自动监听" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+         <TextBlock Name="LblSettingsAutoStartSub" Text="打开 Codex 时自动启动状态栏" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ToggleButton Name="ToggleAutoStart" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"/>
+       </Grid>
+
+       <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12,0,10"/>
+
+       <!-- Onboarding footer tip -->
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Viewbox Width="12" Height="12" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0">
+         <Canvas Width="24" Height="24">
+          <Path Data="M 12 3 A 9 9 0 1 1 11.99 3 M 12 11 V 16 M 12 8 H 12.01"
+                Stroke="{DynamicResource MutedTextBrush}"
+                StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+         </Canvas>
+        </Viewbox>
+        <TextBlock Name="LblSettingsTip" Grid.Column="1" Text="提示：右键点击状态栏也可快速打开菜单" FontSize="11.5"
+                   Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap"/>
+       </Grid>
+      </StackPanel>
+     </Border>
+    </Grid>
 
    </Grid>
   </Popup>
